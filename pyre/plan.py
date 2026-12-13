@@ -54,6 +54,13 @@ the lists by hand.
   `Documentation/`, `tools/`, `compiler-tricks/`. `compat/` is the platform
   layer under everything; it needs a Rust equivalent (mostly the standard
   library) before level 0.
+- The git command-line interface is out of scope and excluded: `builtin/`
+  (one file per `git <command>`) and the programs with their own `main()`
+  (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
+  `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
+  No other component depends on them. Terminal-facing helpers such as
+  `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
+  library code uses them too.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`. Use existing Rust crates in
   their place where possible.

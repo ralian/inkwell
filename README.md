@@ -9,14 +9,20 @@ The `git/` and `libgit2/` source trees are expected in the repository root
 
 `pyre-tu-graph` (or `uv run python -m pyre`) emits a Graphviz DOT graph whose nodes
 are translation units (`foo.c` + `foo.h`) and whose edges are direct
-`#include` dependencies, clustered by directory.
+`#include` dependencies, clustered by directory. The git graph leaves out
+the command-line interface (`builtin/` and the standalone programs).
 
 ```sh
 uv sync
 
 uv run pyre-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
     --exclude compat --exclude Documentation --exclude tools \
-    --exclude compiler-tricks --name git -o graphs/git.dot
+    --exclude compiler-tricks \
+    --exclude builtin \
+    $(for f in common-main daemon git http-backend http-fetch http-push \
+               imap-send remote-curl scalar shell; do
+        echo --exclude $f.c --exclude $f.h; done) \
+    --name git -o graphs/git.dot
 
 uv run pyre-tu-graph libgit2 --src src -I src/libgit2 -I src/util -I src/cli \
     -I include --name libgit2 -o graphs/libgit2.dot

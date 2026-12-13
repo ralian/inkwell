@@ -38,6 +38,13 @@ the lists by hand.
   `Documentation/`, `tools/`, `compiler-tricks/`. `compat/` is the platform
   layer under everything; it needs a Rust equivalent (mostly the standard
   library) before level 0.
+- The git command-line interface is out of scope and excluded: `builtin/`
+  (one file per `git <command>`) and the programs with their own `main()`
+  (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
+  `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
+  No other component depends on them. Terminal-facing helpers such as
+  `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
+  library code uses them too.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`. Use existing Rust crates in
   their place where possible.
@@ -47,23 +54,23 @@ the lists by hand.
 
 ## Git
 
-432 components, 4761 dependencies, 9 levels, 3 cycle groups (largest: 180 components). Paths are relative to `git/`.
+292 components, 2783 dependencies, 9 levels, 3 cycle groups (largest: 180 components). Paths are relative to `git/`.
 
 | Level | Components |
 |---|---|
-| 0 | 34 |
+| 0 | 33 |
 | 1 | 1 |
 | 2 | 180 |
-| 3 | 157 |
-| 4 | 44 |
-| 5 | 12 |
+| 3 | 58 |
+| 4 | 11 |
+| 5 | 5 |
 | 6 | 2 |
 | 7 | 1 |
 | 8 | 1 |
 
 ### Git level 0
 
-`base85`, `block-sha1/sha1`, `builtin/annotate`, `cbtree`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hashmap`, `hex-ll`, `kwset`, `levenshtein`, `linear-assignment`, `patch-delta`, `prio-queue`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `stable-qsort`, `string-list`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
+`base85`, `block-sha1/sha1`, `cbtree`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hashmap`, `hex-ll`, `kwset`, `levenshtein`, `linear-assignment`, `patch-delta`, `prio-queue`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `stable-qsort`, `string-list`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
 
 ### Git level 1
 
@@ -256,7 +263,7 @@ the lists by hand.
 
 ### Git level 3
 
-`archive`, `blame`, `builtin/add`, `builtin/apply`, `builtin/bisect`, `builtin/branch`, `builtin/bundle`, `builtin/cat-file`, `builtin/check-attr`, `builtin/check-ignore`, `builtin/check-mailmap`, `builtin/check-ref-format`, `builtin/checkout--worker`, `builtin/checkout-index`, `builtin/clean`, `builtin/column`, `builtin/commit`, `builtin/commit-graph`, `builtin/commit-tree`, `builtin/config`, `builtin/count-objects`, `builtin/describe`, `builtin/diff`, `builtin/diff-files`, `builtin/diff-index`, `builtin/diff-pairs`, `builtin/diff-tree`, `builtin/difftool`, `builtin/fast-export`, `builtin/fast-import`, `builtin/fetch`, `builtin/fetch-pack`, `builtin/fmt-merge-msg`, `builtin/for-each-ref`, `builtin/for-each-repo`, `builtin/fsck`, `builtin/fsmonitor--daemon`, `builtin/get-tar-commit-id`, `builtin/grep`, `builtin/hash-object`, `builtin/help`, `builtin/hook`, `builtin/index-pack`, `builtin/init-db`, `builtin/interpret-trailers`, `builtin/last-modified`, `builtin/log`, `builtin/ls-files`, `builtin/ls-remote`, `builtin/ls-tree`, `builtin/mailsplit`, `builtin/merge`, `builtin/merge-base`, `builtin/merge-file`, `builtin/merge-index`, `builtin/merge-ours`, `builtin/merge-recursive`, `builtin/mktag`, `builtin/mktree`, `builtin/multi-pack-index`, `builtin/mv`, `builtin/name-rev`, `builtin/pack-redundant`, `builtin/patch-id`, `builtin/push`, `builtin/range-diff`, `builtin/read-tree`, `builtin/rebase`, `builtin/remote-ext`, `builtin/remote-fd`, `builtin/replace`, `builtin/rerere`, `builtin/reset`, `builtin/rev-parse`, `builtin/revert`, `builtin/rm`, `builtin/send-pack`, `builtin/shortlog`, `builtin/show-branch`, `builtin/show-index`, `builtin/show-ref`, `builtin/sparse-checkout`, `builtin/stripspace`, `builtin/submodule--helper`, `builtin/symbolic-ref`, `builtin/tag`, `builtin/unpack-file`, `builtin/unpack-objects`, `builtin/update-index`, `builtin/update-ref`, `builtin/url-parse`, `builtin/var`, `builtin/verify-commit`, `builtin/verify-pack`, `builtin/verify-tag`, `builtin/write-tree`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `credential`, `daemon`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ewah/ewah_io`, `git`, `http-backend`, `ls-refs`, `mailinfo`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `parse-options-cb`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `rebase`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `scalar`, `server-info`, `sh-i18n--envsubst`, `shell`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-socket`, `upload-pack`, `usage`, `walker`
+`archive`, `blame`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `credential`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ewah/ewah_io`, `ls-refs`, `mailinfo`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `parse-options-cb`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `rebase`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `server-info`, `sh-i18n--envsubst`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-socket`, `upload-pack`, `usage`, `walker`
 
 **Cycle of 2 components**, suggested order (1 temporary call into C):
 
@@ -265,11 +272,11 @@ the lists by hand.
 
 ### Git level 4
 
-`archive-tar`, `archive-zip`, `builtin/am`, `builtin/archive`, `builtin/backfill`, `builtin/blame`, `builtin/checkout`, `builtin/clone`, `builtin/credential`, `builtin/credential-cache`, `builtin/credential-cache--daemon`, `builtin/credential-store`, `builtin/gc`, `builtin/history`, `builtin/mailinfo`, `builtin/merge-tree`, `builtin/notes`, `builtin/pack-objects`, `builtin/pack-refs`, `builtin/prune`, `builtin/prune-packed`, `builtin/pull`, `builtin/receive-pack`, `builtin/reflog`, `builtin/refs`, `builtin/remote`, `builtin/repack`, `builtin/replay`, `builtin/repo`, `builtin/rev-list`, `builtin/stash`, `builtin/update-server-info`, `builtin/upload-archive`, `builtin/worktree`, `common-main`, `diagnose`, `http`, `refs/files-backend`, `reftable/blocksource`, `reftable/error`, `reftable/record`, `reftable/tree`, `serve`, `unix-stream-server`
+`archive-tar`, `archive-zip`, `diagnose`, `http`, `refs/files-backend`, `reftable/blocksource`, `reftable/error`, `reftable/record`, `reftable/tree`, `serve`, `unix-stream-server`
 
 ### Git level 5
 
-`builtin/bugreport`, `builtin/diagnose`, `builtin/upload-pack`, `http-fetch`, `http-push`, `http-walker`, `imap-send`, `reftable/pq`, `remote-curl`
+`http-walker`, `reftable/pq`
 
 **Cycle of 3 components**, suggested order (2 temporary calls into C):
 
