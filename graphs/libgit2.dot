@@ -3,34 +3,6 @@ digraph "libgit2" {
   node [shape=box, fontname="Helvetica", fontsize=10];
 
   subgraph cluster_0 {
-    label="src/cli";
-    "src/cli/cmd" [label="cmd"];
-    "src/cli/cmd_blame" [label="cmd_blame"];
-    "src/cli/cmd_cat_file" [label="cmd_cat_file"];
-    "src/cli/cmd_clone" [label="cmd_clone"];
-    "src/cli/cmd_commit" [label="cmd_commit"];
-    "src/cli/cmd_config" [label="cmd_config"];
-    "src/cli/cmd_hash_object" [label="cmd_hash_object"];
-    "src/cli/cmd_help" [label="cmd_help"];
-    "src/cli/cmd_index_pack" [label="cmd_index_pack"];
-    "src/cli/cmd_init" [label="cmd_init"];
-    "src/cli/cmd_version" [label="cmd_version"];
-    "src/cli/common" [label="common"];
-    "src/cli/main" [label="main"];
-    "src/cli/opt" [label="opt"];
-    "src/cli/opt_usage" [label="opt_usage"];
-    "src/cli/progress" [label="progress"];
-  }
-  subgraph cluster_1 {
-    label="src/cli/unix";
-    "src/cli/unix/sighandler" [label="sighandler"];
-  }
-  subgraph cluster_2 {
-    label="src/cli/win32";
-    "src/cli/win32/precompiled" [label="precompiled"];
-    "src/cli/win32/sighandler" [label="sighandler"];
-  }
-  subgraph cluster_3 {
     label="src/libgit2";
     "src/libgit2/annotated_commit" [label="annotated_commit"];
     "src/libgit2/apply" [label="apply"];
@@ -139,7 +111,7 @@ digraph "libgit2" {
     "src/libgit2/tree-cache" [label="tree-cache"];
     "src/libgit2/worktree" [label="worktree"];
   }
-  subgraph cluster_4 {
+  subgraph cluster_1 {
     label="src/libgit2/streams";
     "src/libgit2/streams/mbedtls" [label="mbedtls"];
     "src/libgit2/streams/openssl" [label="openssl"];
@@ -151,7 +123,7 @@ digraph "libgit2" {
     "src/libgit2/streams/stransport" [label="stransport"];
     "src/libgit2/streams/tls" [label="tls"];
   }
-  subgraph cluster_5 {
+  subgraph cluster_2 {
     label="src/libgit2/transports";
     "src/libgit2/transports/auth" [label="auth"];
     "src/libgit2/transports/auth_gssapi" [label="auth_gssapi"];
@@ -173,7 +145,7 @@ digraph "libgit2" {
     "src/libgit2/transports/ssh_libssh2" [label="ssh_libssh2"];
     "src/libgit2/transports/winhttp" [label="winhttp"];
   }
-  subgraph cluster_6 {
+  subgraph cluster_3 {
     label="src/util";
     "src/util/alloc" [label="alloc"];
     "src/util/date" [label="date"];
@@ -201,14 +173,14 @@ digraph "libgit2" {
     "src/util/wildmatch" [label="wildmatch"];
     "src/util/zstream" [label="zstream"];
   }
-  subgraph cluster_7 {
+  subgraph cluster_4 {
     label="src/util/allocators";
     "src/util/allocators/debugalloc" [label="debugalloc"];
     "src/util/allocators/failalloc" [label="failalloc"];
     "src/util/allocators/stdalloc" [label="stdalloc"];
     "src/util/allocators/win32_leakcheck" [label="win32_leakcheck"];
   }
-  subgraph cluster_8 {
+  subgraph cluster_5 {
     label="src/util/hash";
     "src/util/hash/builtin" [label="builtin"];
     "src/util/hash/collisiondetect" [label="collisiondetect"];
@@ -217,22 +189,22 @@ digraph "libgit2" {
     "src/util/hash/openssl" [label="openssl"];
     "src/util/hash/win32" [label="win32"];
   }
-  subgraph cluster_9 {
+  subgraph cluster_6 {
     label="src/util/hash/rfc6234";
     "src/util/hash/rfc6234/sha224-256" [label="sha224-256"];
   }
-  subgraph cluster_10 {
+  subgraph cluster_7 {
     label="src/util/hash/sha1dc";
     "src/util/hash/sha1dc/sha1" [label="sha1"];
     "src/util/hash/sha1dc/ubc_check" [label="ubc_check"];
   }
-  subgraph cluster_11 {
+  subgraph cluster_8 {
     label="src/util/unix";
     "src/util/unix/map" [label="map"];
     "src/util/unix/process" [label="process"];
     "src/util/unix/realpath" [label="realpath"];
   }
-  subgraph cluster_12 {
+  subgraph cluster_9 {
     label="src/util/win32";
     "src/util/win32/dir" [label="dir"];
     "src/util/win32/error" [label="error"];
@@ -248,50 +220,6 @@ digraph "libgit2" {
     "src/util/win32/w32_util" [label="w32_util"];
   }
 
-  "src/cli/cmd" -> "src/cli/common";
-  "src/cli/cmd_blame" -> "src/cli/cmd";
-  "src/cli/cmd_blame" -> "src/cli/common";
-  "src/cli/cmd_blame" -> "src/cli/progress";
-  "src/cli/cmd_blame" -> "src/util/date";
-  "src/cli/cmd_blame" -> "src/util/fs_path";
-  "src/cli/cmd_blame" -> "src/util/futils";
-  "src/cli/cmd_cat_file" -> "src/cli/cmd";
-  "src/cli/cmd_cat_file" -> "src/cli/common";
-  "src/cli/cmd_clone" -> "src/cli/cmd";
-  "src/cli/cmd_clone" -> "src/cli/common";
-  "src/cli/cmd_clone" -> "src/cli/progress";
-  "src/cli/cmd_clone" -> "src/util/fs_path";
-  "src/cli/cmd_clone" -> "src/util/futils";
-  "src/cli/cmd_commit" -> "src/cli/cmd";
-  "src/cli/cmd_commit" -> "src/cli/common";
-  "src/cli/cmd_commit" -> "src/util/futils";
-  "src/cli/cmd_config" -> "src/cli/cmd";
-  "src/cli/cmd_config" -> "src/cli/common";
-  "src/cli/cmd_hash_object" -> "src/cli/cmd";
-  "src/cli/cmd_hash_object" -> "src/cli/common";
-  "src/cli/cmd_hash_object" -> "src/util/futils";
-  "src/cli/cmd_help" -> "src/cli/cmd";
-  "src/cli/cmd_help" -> "src/cli/common";
-  "src/cli/cmd_index_pack" -> "src/cli/cmd";
-  "src/cli/cmd_index_pack" -> "src/cli/common";
-  "src/cli/cmd_index_pack" -> "src/cli/progress";
-  "src/cli/cmd_init" -> "src/cli/cmd";
-  "src/cli/cmd_init" -> "src/cli/common";
-  "src/cli/cmd_init" -> "src/cli/progress";
-  "src/cli/cmd_init" -> "src/util/fs_path";
-  "src/cli/cmd_init" -> "src/util/futils";
-  "src/cli/cmd_version" -> "src/cli/cmd";
-  "src/cli/cmd_version" -> "src/cli/common";
-  "src/cli/common" -> "src/cli/opt";
-  "src/cli/common" -> "src/cli/opt_usage";
-  "src/cli/common" -> "src/util/fs_path";
-  "src/cli/common" -> "src/util/vector";
-  "src/cli/main" -> "src/cli/cmd";
-  "src/cli/main" -> "src/cli/common";
-  "src/cli/opt" -> "src/cli/common";
-  "src/cli/opt_usage" -> "src/cli/common";
-  "src/cli/opt_usage" -> "src/util/str";
-  "src/cli/progress" -> "src/util/str";
   "src/libgit2/annotated_commit" -> "src/libgit2/cache";
   "src/libgit2/annotated_commit" -> "src/libgit2/oidarray";
   "src/libgit2/annotated_commit" -> "src/libgit2/refs";

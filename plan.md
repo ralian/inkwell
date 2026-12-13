@@ -46,7 +46,8 @@ the lists by hand.
   `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
   library code uses them too.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
-  and others), `tests/`, `examples/`, `fuzzers/`. Use existing Rust crates in
+  and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
+  `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in
   their place where possible.
 - An `#include` is a proxy for a real dependency. Some includes only pull in
   a type or are left over, so some edges, and some cycles, may disappear on
@@ -298,21 +299,21 @@ the lists by hand.
 
 ## libgit2
 
-206 components, 947 dependencies, 7 levels, 6 cycle groups (largest: 76 components). Paths are relative to `libgit2/`.
+187 components, 903 dependencies, 7 levels, 5 cycle groups (largest: 76 components). Paths are relative to `libgit2/`.
 
 | Level | Components |
 |---|---|
-| 0 | 30 |
+| 0 | 27 |
 | 1 | 8 |
 | 2 | 7 |
 | 3 | 76 |
-| 4 | 45 |
-| 5 | 25 |
-| 6 | 15 |
+| 4 | 41 |
+| 5 | 24 |
+| 6 | 4 |
 
 ### libgit2 level 0
 
-`src/cli/unix/sighandler`, `src/cli/win32/precompiled`, `src/cli/win32/sighandler`, `src/libgit2/buf`, `src/libgit2/index_map`, `src/libgit2/oidarray`, `src/libgit2/proxy`, `src/libgit2/trailer`, `src/libgit2/transports/credential`, `src/libgit2/transports/credential_helpers`, `src/libgit2/transports/httpparser`, `src/util/allocators/failalloc`, `src/util/hash`, `src/util/hash/builtin`, `src/util/hash/common_crypto`, `src/util/hash/mbedtls`, `src/util/hash/openssl`, `src/util/hash/rfc6234/sha224-256`, `src/util/hash/sha1dc/ubc_check`, `src/util/regexp`, `src/util/runtime`, `src/util/tsort`, `src/util/unix/map`, `src/util/unix/realpath`, `src/util/utf8`, `src/util/varint`, `src/util/vector`, `src/util/wildmatch`, `src/util/win32/map`, `src/util/win32/utf-conv`
+`src/libgit2/buf`, `src/libgit2/index_map`, `src/libgit2/oidarray`, `src/libgit2/proxy`, `src/libgit2/trailer`, `src/libgit2/transports/credential`, `src/libgit2/transports/credential_helpers`, `src/libgit2/transports/httpparser`, `src/util/allocators/failalloc`, `src/util/hash`, `src/util/hash/builtin`, `src/util/hash/common_crypto`, `src/util/hash/mbedtls`, `src/util/hash/openssl`, `src/util/hash/rfc6234/sha224-256`, `src/util/hash/sha1dc/ubc_check`, `src/util/regexp`, `src/util/runtime`, `src/util/tsort`, `src/util/unix/map`, `src/util/unix/realpath`, `src/util/utf8`, `src/util/varint`, `src/util/vector`, `src/util/wildmatch`, `src/util/win32/map`, `src/util/win32/utf-conv`
 
 ### libgit2 level 1
 
@@ -412,13 +413,7 @@ the lists by hand.
 
 ### libgit2 level 4
 
-`src/cli/progress`, `src/libgit2/bundle`, `src/libgit2/cherrypick`, `src/libgit2/config_cache`, `src/libgit2/config_list`, `src/libgit2/config_parse`, `src/libgit2/crlf`, `src/libgit2/describe`, `src/libgit2/diff_print`, `src/libgit2/graph`, `src/libgit2/hashsig`, `src/libgit2/ident`, `src/libgit2/mailmap`, `src/libgit2/merge_file`, `src/libgit2/midx`, `src/libgit2/notes`, `src/libgit2/object_api`, `src/libgit2/odb_loose`, `src/libgit2/odb_mempack`, `src/libgit2/reader`, `src/libgit2/rebase`, `src/libgit2/refdb_reftable`, `src/libgit2/reset`, `src/libgit2/revert`, `src/libgit2/revparse`, `src/libgit2/stash`, `src/libgit2/status`, `src/libgit2/trace`, `src/libgit2/transports/auth`, `src/libgit2/transports/local`, `src/libgit2/transports/smart_pkt`, `src/libgit2/transports/smart_protocol`, `src/libgit2/transports/ssh_exec`, `src/util/errors`, `src/util/sortedcache`, `src/util/unix/process`, `src/util/win32/posix_w32`, `src/util/win32/process`
-
-**Cycle of 3 components**, suggested order (2 temporary calls into C):
-
-1. `src/cli/opt` (calls C: `src/cli/common`)
-2. `src/cli/common` (calls C: `src/cli/opt_usage`)
-3. `src/cli/opt_usage`
+`src/libgit2/bundle`, `src/libgit2/cherrypick`, `src/libgit2/config_cache`, `src/libgit2/config_list`, `src/libgit2/config_parse`, `src/libgit2/crlf`, `src/libgit2/describe`, `src/libgit2/diff_print`, `src/libgit2/graph`, `src/libgit2/hashsig`, `src/libgit2/ident`, `src/libgit2/mailmap`, `src/libgit2/merge_file`, `src/libgit2/midx`, `src/libgit2/notes`, `src/libgit2/object_api`, `src/libgit2/odb_loose`, `src/libgit2/odb_mempack`, `src/libgit2/reader`, `src/libgit2/rebase`, `src/libgit2/refdb_reftable`, `src/libgit2/reset`, `src/libgit2/revert`, `src/libgit2/revparse`, `src/libgit2/stash`, `src/libgit2/status`, `src/libgit2/trace`, `src/libgit2/transports/auth`, `src/libgit2/transports/local`, `src/libgit2/transports/smart_pkt`, `src/libgit2/transports/smart_protocol`, `src/libgit2/transports/ssh_exec`, `src/util/errors`, `src/util/sortedcache`, `src/util/unix/process`, `src/util/win32/posix_w32`, `src/util/win32/process`
 
 **Cycle of 2 components**, suggested order (1 temporary call into C):
 
@@ -432,7 +427,7 @@ the lists by hand.
 
 ### libgit2 level 5
 
-`src/cli/cmd`, `src/libgit2/apply`, `src/libgit2/config_file`, `src/libgit2/config_mem`, `src/libgit2/config_snapshot`, `src/libgit2/odb_pack`, `src/libgit2/refdb_fs`, `src/libgit2/transport`, `src/libgit2/transports/auth_gssapi`, `src/libgit2/transports/auth_ntlmclient`, `src/libgit2/transports/auth_sspi`, `src/libgit2/transports/bundle`
+`src/libgit2/apply`, `src/libgit2/config_file`, `src/libgit2/config_mem`, `src/libgit2/config_snapshot`, `src/libgit2/odb_pack`, `src/libgit2/refdb_fs`, `src/libgit2/transport`, `src/libgit2/transports/auth_gssapi`, `src/libgit2/transports/auth_ntlmclient`, `src/libgit2/transports/auth_sspi`, `src/libgit2/transports/bundle`
 
 **Cycle of 13 components**, suggested order (7 temporary calls into C):
 
@@ -452,4 +447,4 @@ the lists by hand.
 
 ### libgit2 level 6
 
-`src/cli/cmd_blame`, `src/cli/cmd_cat_file`, `src/cli/cmd_clone`, `src/cli/cmd_commit`, `src/cli/cmd_config`, `src/cli/cmd_hash_object`, `src/cli/cmd_help`, `src/cli/cmd_index_pack`, `src/cli/cmd_init`, `src/cli/cmd_version`, `src/cli/main`, `src/libgit2/libgit2`, `src/libgit2/transports/git`, `src/libgit2/transports/ssh`, `src/libgit2/transports/winhttp`
+`src/libgit2/libgit2`, `src/libgit2/transports/git`, `src/libgit2/transports/ssh`, `src/libgit2/transports/winhttp`

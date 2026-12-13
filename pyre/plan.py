@@ -62,7 +62,8 @@ the lists by hand.
   `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
   library code uses them too.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
-  and others), `tests/`, `examples/`, `fuzzers/`. Use existing Rust crates in
+  and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
+  `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in
   their place where possible.
 - An `#include` is a proxy for a real dependency. Some includes only pull in
   a type or are left over, so some edges, and some cycles, may disappear on
