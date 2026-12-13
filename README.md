@@ -1,0 +1,37 @@
+# Pyre
+
+Version 0.1. Source-structure analysis for git and libgit2.
+
+The `git/` and `libgit2/` source trees are expected in the repository root
+(they are git-ignored).
+
+## Translation-unit graphs
+
+`pyre-tu-graph` (or `uv run python -m pyre`) emits a Graphviz DOT graph whose nodes
+are translation units (`foo.c` + `foo.h`) and whose edges are direct
+`#include` dependencies, clustered by directory.
+
+```sh
+uv sync
+
+uv run pyre-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
+    --exclude compat --exclude Documentation --exclude tools \
+    --exclude compiler-tricks --name git -o graphs/git.dot
+
+uv run pyre-tu-graph libgit2 --src src -I src/libgit2 -I src/util -I src/cli \
+    -I include --name libgit2 -o graphs/libgit2.dot
+```
+
+## Native (Rust) components
+
+Rust code lives in the `rust/` crate and is built with [maturin] and [PyO3]
+into the extension module `pyre._native`. A Rust toolchain is required.
+`uv sync` rebuilds the extension whenever files under `rust/` change.
+
+```sh
+uv sync
+uv run python -c "import pyre._native as n; print(n.VERSION)"
+```
+
+[maturin]: https://www.maturin.rs
+[PyO3]: https://pyo3.rs

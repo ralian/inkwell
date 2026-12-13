@@ -1,2 +1,10 @@
 git/
 libgit2/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+target/
+*.so

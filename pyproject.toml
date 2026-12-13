@@ -1,0 +1,30 @@
+[build-system]
+requires = ["maturin>=1.16,<2"]
+build-backend = "maturin"
+
+[project]
+name = "pyre"
+version = "0.1"
+description = "Source-structure analysis for git and libgit2"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+pyre-tu-graph = "pyre.tu_graph:main"
+
+[tool.maturin]
+manifest-path = "rust/Cargo.toml"
+python-source = "."
+python-packages = ["pyre"]
+module-name = "pyre._native"
+include = [{ path = "rust/Cargo.lock", format = "sdist" }]
+
+[tool.uv]
+# Rebuild the extension when Rust sources change.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "rust/Cargo.toml" },
+    { file = "rust/Cargo.lock" },
+    { file = "rust/src/**/*.rs" },
+]

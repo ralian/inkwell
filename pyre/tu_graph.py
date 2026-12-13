@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Emit a Graphviz DOT dependency graph of translation units.
 
 A component is a translation unit: foo.c plus its companion foo.h (if any).
