@@ -1,0 +1,11 @@
+[package]
+name = "pyre_libgit2"
+version = "0.1.0"
+edition = "2024"
+description = "Rust ports of libgit2's C components"
+publish = false
+
+[dependencies]
+
+[dev-dependencies]
+layout_check = { path = "../layout-check" }

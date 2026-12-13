@@ -71,6 +71,101 @@ the lists by hand.
 """
 
 
+# Phase 1: components that are primarily data structures. Their C structs
+# are ported first, as #[repr(C)] Rust types with layouts checked against
+# the C headers, so later Rust code and the remaining C code can share them.
+# (project, component, C types, Rust module or None, note)
+DATA_STRUCTURES = [
+    ("Git", "hash", "struct object_id", "pyre_git::hash", ""),
+    ("Git", "strbuf", "struct strbuf", "pyre_git::strbuf", ""),
+    ("Git", "strvec", "struct strvec", "pyre_git::strvec", ""),
+    ("Git", "string-list", "struct string_list, string_list_item",
+     "pyre_git::string_list", ""),
+    ("Git", "mem-pool", "struct mem_pool, mp_block", "pyre_git::mem_pool", ""),
+    ("Git", "hashmap", "struct hashmap, hashmap_entry, hashmap_iter",
+     "pyre_git::hashmap", ""),
+    ("Git", "strmap", "struct strmap, strmap_entry, strintmap, strset",
+     "pyre_git::strmap", ""),
+    ("Git", "prio-queue", "struct prio_queue, prio_queue_entry",
+     "pyre_git::prio_queue", ""),
+    ("Git", "oid-array", "struct oid_array", "pyre_git::oid_array", ""),
+    ("Git", "cbtree", "struct cb_tree, cb_node", "pyre_git::cbtree", ""),
+    ("Git", "oidtree", "struct oidtree", "pyre_git::oidtree", ""),
+    ("Git", "oidmap", "struct oidmap, oidmap_entry, oidmap_iter",
+     "pyre_git::oidmap", ""),
+    ("Git", "ewah/ewah_bitmap", "struct ewah_bitmap, ewah_iterator, "
+     "ewah_or_iterator, bitmap (`ewah/ewok.h`)", "pyre_git::ewah",
+     "also covers `ewah/bitmap` and `ewah/ewah_rlw`"),
+    ("Git", "trace2/tr2_tbuf", "struct tr2_tbuf", "pyre_git::tr2_tbuf", ""),
+    ("Git", "oidset", "struct oidset, oidset_iter", None,
+     "built on `khash.h` macros; port khash first"),
+    ("Git", "khash.h", "macro-generated hash tables", None,
+     "header only, generic; becomes a generic Rust type"),
+    ("Git", "commit-slab.h", "define_commit_slab()", None,
+     "header only, macro-generated per use"),
+    ("Git", "list.h", "struct list_head", None, "header only, intrusive list"),
+    ("libgit2", "src/libgit2/oid", "git_oid", "pyre_libgit2::oid",
+     "struct is in `include/git2/oid.h`"),
+    ("libgit2", "src/util/str", "git_str, git_str_text_stats, git_str_bom_t",
+     "pyre_libgit2::git_str", ""),
+    ("libgit2", "src/util/vector", "git_vector", "pyre_libgit2::vector", ""),
+    ("libgit2", "src/util/pqueue", "git_pqueue", "pyre_libgit2::pqueue", ""),
+    ("libgit2", "src/util/pool", "git_pool, struct git_pool_page",
+     "pyre_libgit2::pool", "normal build; not the `GIT_DEBUG_POOL` variant"),
+    ("libgit2", "src/libgit2/strarray", "git_strarray", "pyre_libgit2::strarray",
+     "struct is in `include/git2/strarray.h`"),
+    ("libgit2", "src/libgit2/oidarray", "git_oidarray", "pyre_libgit2::oidarray",
+     "struct is in `include/git2/oidarray.h`"),
+    ("libgit2", "src/util/bitvec.h", "git_bitvec", "pyre_libgit2::bitvec",
+     "header only"),
+    ("libgit2", "src/util/array.h", "git_array_t(T)", "pyre_libgit2::array",
+     "header only, generic"),
+    ("libgit2", "src/util/hashmap.h", "GIT_HASHMAP_* macro-generated tables",
+     None, "header only, generic; also `hashmap_str.h`, `hashmap_oid.h`"),
+    ("libgit2", "src/libgit2/index_map", "git_index_map", None,
+     "built on `hashmap.h`"),
+    ("libgit2", "src/libgit2/commit_list", "git_commit_list, git_commit_list_node",
+     None, "bitfields; needs `git_oid`"),
+    ("libgit2", "src/util/sortedcache", "git_sortedcache", None,
+     "needs refcount, rwlock and filestamp types first"),
+    ("libgit2", "src/libgit2/cache", "git_cache, git_cached_obj", None,
+     "built on `hashmap.h`"),
+    ("libgit2", "src/libgit2/tree-cache", "git_tree_cache", None, ""),
+]
+
+
+def data_structures(graphs):
+    """The phase 1 section: data-structure components and their status."""
+    done = sum(1 for d in DATA_STRUCTURES if d[3])
+    out = ["## Phase 1: data structures", "",
+           "Components that are primarily data structures have their C structs "
+           "ported first, as `#[repr(C)]` Rust types in `rust/git` "
+           "(`pyre_git`) and `rust/libgit2` (`pyre_libgit2`). Field names and "
+           "order match C, so Rust and the remaining C code can share values. "
+           "`cargo test --workspace` (in `rust/`) checks every type's size, "
+           "alignment, field offsets and bitfields, and the related constants, "
+           "against the real C headers. The functions that operate on these "
+           "structs are still C; they follow the level order below.", "",
+           f"{done} of {len(DATA_STRUCTURES)} ported. This list is maintained "
+           "by hand in `pyre/plan.py`.", "",
+           "| Project | Component | Level | C types | Rust | Notes |",
+           "|---|---|---|---|---|---|"]
+    for project, comp, ctypes, rust, note in DATA_STRUCTURES:
+        level = graphs[project].get(comp, "header")
+        status = f"`{rust}`" if rust else "not yet"
+        out.append(f"| {project} | `{comp}` | {level} | {ctypes} | {status} | {note} |")
+    out.append("")
+    return out
+
+
+def component_levels(dot):
+    """{component: 'N' or 'N (cycle)'} for every component in a graph."""
+    nodes, edges = read_dot(dot)
+    lvls, _, _, _ = levels(nodes, edges)
+    return {n: f"{i} (cycle)" if len(c) > 1 else str(i)
+            for i, lvl in enumerate(lvls) for c in lvl for n in c}
+
+
 def ordered_cycle(comp, edges):
     """Greedy order inside a cycle that keeps calls back into C low.
 
@@ -137,6 +232,7 @@ def main():
     p.add_argument("-o", "--output", default="plan.md")
     a = p.parse_args()
     out = [INTRO]
+    out += data_structures({title: component_levels(dot) for title, dot, _ in PROJECTS})
     for title, dot, prefix in PROJECTS:
         out += section(title, dot, prefix)
     text = "\n".join(out).rstrip() + "\n"

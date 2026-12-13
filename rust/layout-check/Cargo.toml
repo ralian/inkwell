@@ -1,0 +1,8 @@
+[package]
+name = "layout_check"
+version = "0.1.0"
+edition = "2024"
+description = "Test helper: checks Rust #[repr(C)] layouts against a C compiler"
+publish = false
+
+[dependencies]

@@ -1,5 +1,5 @@
-git/
-libgit2/
+/git/
+/libgit2/
 __pycache__/
 *.py[cod]
 *.egg-info/

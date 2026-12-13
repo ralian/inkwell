@@ -53,6 +53,48 @@ the lists by hand.
   a type or are left over, so some edges, and some cycles, may disappear on
   closer reading.
 
+## Phase 1: data structures
+
+Components that are primarily data structures have their C structs ported first, as `#[repr(C)]` Rust types in `rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`). Field names and order match C, so Rust and the remaining C code can share values. `cargo test --workspace` (in `rust/`) checks every type's size, alignment, field offsets and bitfields, and the related constants, against the real C headers. The functions that operate on these structs are still C; they follow the level order below.
+
+23 of 33 ported. This list is maintained by hand in `pyre/plan.py`.
+
+| Project | Component | Level | C types | Rust | Notes |
+|---|---|---|---|---|---|
+| Git | `hash` | 2 (cycle) | struct object_id | `pyre_git::hash` |  |
+| Git | `strbuf` | 2 (cycle) | struct strbuf | `pyre_git::strbuf` |  |
+| Git | `strvec` | 2 (cycle) | struct strvec | `pyre_git::strvec` |  |
+| Git | `string-list` | 0 | struct string_list, string_list_item | `pyre_git::string_list` |  |
+| Git | `mem-pool` | 2 (cycle) | struct mem_pool, mp_block | `pyre_git::mem_pool` |  |
+| Git | `hashmap` | 0 | struct hashmap, hashmap_entry, hashmap_iter | `pyre_git::hashmap` |  |
+| Git | `strmap` | 2 (cycle) | struct strmap, strmap_entry, strintmap, strset | `pyre_git::strmap` |  |
+| Git | `prio-queue` | 0 | struct prio_queue, prio_queue_entry | `pyre_git::prio_queue` |  |
+| Git | `oid-array` | 2 (cycle) | struct oid_array | `pyre_git::oid_array` |  |
+| Git | `cbtree` | 0 | struct cb_tree, cb_node | `pyre_git::cbtree` |  |
+| Git | `oidtree` | 2 (cycle) | struct oidtree | `pyre_git::oidtree` |  |
+| Git | `oidmap` | 2 (cycle) | struct oidmap, oidmap_entry, oidmap_iter | `pyre_git::oidmap` |  |
+| Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `pyre_git::ewah` | also covers `ewah/bitmap` and `ewah/ewah_rlw` |
+| Git | `trace2/tr2_tbuf` | 0 | struct tr2_tbuf | `pyre_git::tr2_tbuf` |  |
+| Git | `oidset` | 2 (cycle) | struct oidset, oidset_iter | not yet | built on `khash.h` macros; port khash first |
+| Git | `khash.h` | header | macro-generated hash tables | not yet | header only, generic; becomes a generic Rust type |
+| Git | `commit-slab.h` | header | define_commit_slab() | not yet | header only, macro-generated per use |
+| Git | `list.h` | header | struct list_head | not yet | header only, intrusive list |
+| libgit2 | `src/libgit2/oid` | 3 (cycle) | git_oid | `pyre_libgit2::oid` | struct is in `include/git2/oid.h` |
+| libgit2 | `src/util/str` | 3 (cycle) | git_str, git_str_text_stats, git_str_bom_t | `pyre_libgit2::git_str` |  |
+| libgit2 | `src/util/vector` | 0 | git_vector | `pyre_libgit2::vector` |  |
+| libgit2 | `src/util/pqueue` | 3 (cycle) | git_pqueue | `pyre_libgit2::pqueue` |  |
+| libgit2 | `src/util/pool` | 3 (cycle) | git_pool, struct git_pool_page | `pyre_libgit2::pool` | normal build; not the `GIT_DEBUG_POOL` variant |
+| libgit2 | `src/libgit2/strarray` | 3 (cycle) | git_strarray | `pyre_libgit2::strarray` | struct is in `include/git2/strarray.h` |
+| libgit2 | `src/libgit2/oidarray` | 0 | git_oidarray | `pyre_libgit2::oidarray` | struct is in `include/git2/oidarray.h` |
+| libgit2 | `src/util/bitvec.h` | header | git_bitvec | `pyre_libgit2::bitvec` | header only |
+| libgit2 | `src/util/array.h` | header | git_array_t(T) | `pyre_libgit2::array` | header only, generic |
+| libgit2 | `src/util/hashmap.h` | header | GIT_HASHMAP_* macro-generated tables | not yet | header only, generic; also `hashmap_str.h`, `hashmap_oid.h` |
+| libgit2 | `src/libgit2/index_map` | 0 | git_index_map | not yet | built on `hashmap.h` |
+| libgit2 | `src/libgit2/commit_list` | 3 (cycle) | git_commit_list, git_commit_list_node | not yet | bitfields; needs `git_oid` |
+| libgit2 | `src/util/sortedcache` | 4 | git_sortedcache | not yet | needs refcount, rwlock and filestamp types first |
+| libgit2 | `src/libgit2/cache` | 3 (cycle) | git_cache, git_cached_obj | not yet | built on `hashmap.h` |
+| libgit2 | `src/libgit2/tree-cache` | 3 (cycle) | git_tree_cache | not yet |  |
+
 ## Git
 
 292 components, 2783 dependencies, 9 levels, 3 cycle groups (largest: 180 components). Paths are relative to `git/`.

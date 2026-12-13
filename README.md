@@ -42,3 +42,17 @@ uv run python -c "import pyre._native as n; print(n.VERSION)"
 
 [maturin]: https://www.maturin.rs
 [PyO3]: https://pyo3.rs
+
+### Ported C structs
+
+`rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`) hold Rust ports
+of the C code, starting with data structures as `#[repr(C)]` types (see
+`plan.md`, phase 1). Their tests compile a probe against the real C headers
+and check every type's size, alignment, field offsets and bitfields, so they
+need the `git/` and `libgit2/` sources and a C compiler (`$CC` or `cc`).
+See [`rust/README.md`](rust/README.md) for what is ported and its current
+limits.
+
+```sh
+cd rust && cargo test --workspace
+```
