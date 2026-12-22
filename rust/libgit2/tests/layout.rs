@@ -1,12 +1,9 @@
-//! Checks every ported struct against libgit2's C sources (see `layout_check`).
+//! Checks remaining `#[repr(C)]` structs against libgit2's C sources (see `layout_check`).
 
 use std::path::PathBuf;
 
 use layout_check::{Probe, layout};
-use pyre_libgit2::{
-    array::*, bitvec::*, git_str::*, oid::*, oidarray::*, pool::*, pqueue::*, strarray::*,
-    vector::*,
-};
+use pyre_libgit2::{bitvec::*, git_str::*, oid::*, pool::*};
 
 /// Extract `struct name { ... };` from a C source file.
 fn struct_definition(source: &str, name: &str) -> String {
@@ -32,32 +29,22 @@ fn layouts_match_c() {
         .include_dir(root.join("src/libgit2"))
         .include_dir(root.join("include"))
         .include_dir(&tmp);
-    for h in ["common.h", "str.h", "vector.h", "pqueue.h", "pool.h", "bitvec.h", "array.h"] {
+    for h in ["common.h", "str.h", "pool.h", "bitvec.h"] {
         p.header(h);
     }
-    for h in ["git2/oid.h", "git2/strarray.h", "git2/oidarray.h"] {
-        p.header(h);
-    }
+    p.header("git2/oid.h");
     // git_pool_page is private to pool.c: probe its definition from there.
     let pool_c = std::fs::read_to_string(root.join("src/util/pool.c")).unwrap();
     p.prelude(&struct_definition(&pool_c, "git_pool_page"));
-    // git_array_t(T) is an anonymous struct per use: probe one instance.
-    p.prelude("typedef git_array_t(int) probe_array_int;");
 
     layout!(p, GitOid = "git_oid" { type_ => "type", id });
-    layout!(p, GitStr = "git_str" { ptr, asize, size });
     layout!(p, GitStrBomT = "git_str_bom_t" {});
     layout!(p, GitStrTextStats = "git_str_text_stats" {
         bom, nul, cr, lf, crlf, printable, nonprintable
     });
-    layout!(p, GitVector = "git_vector" { _alloc_size, _cmp, contents, length, flags });
-    layout!(p, GitPqueue = "git_pqueue" { _alloc_size, _cmp, contents, length, flags });
     layout!(p, GitPoolPage = "struct git_pool_page" { next, size, avail, data });
     layout!(p, GitPool = "git_pool" { pages, item_size, page_size });
     layout!(p, GitBitvec = "git_bitvec" { length, u });
-    layout!(p, GitArray<i32> = "probe_array_int" { ptr, size, asize });
-    layout!(p, GitStrarray = "git_strarray" { strings, count });
-    layout!(p, GitOidarray = "git_oidarray" { ids, count });
 
     p.constant("GIT_OID_SHA1", GIT_OID_SHA1)
         .constant("GIT_OID_SHA256", GIT_OID_SHA256)
@@ -67,9 +54,6 @@ fn layouts_match_c() {
         .constant("GIT_OID_SHA256_HEXSIZE", GIT_OID_SHA256_HEXSIZE as i128)
         .constant("GIT_OID_MAX_SIZE", GIT_OID_MAX_SIZE as i128)
         .constant("GIT_OID_MAX_HEXSIZE", GIT_OID_MAX_HEXSIZE as i128)
-        .constant("GIT_VECTOR_SORTED", GIT_VECTOR_SORTED)
-        .constant("GIT_VECTOR_FLAG_MAX", GIT_VECTOR_FLAG_MAX)
-        .constant("GIT_PQUEUE_FIXED_SIZE", GIT_PQUEUE_FIXED_SIZE)
         .constant("GIT_STR_BOM_NONE", GitStrBomT::None as i32)
         .constant("GIT_STR_BOM_UTF8", GitStrBomT::Utf8 as i32)
         .constant("GIT_STR_BOM_UTF16_LE", GitStrBomT::Utf16Le as i32)

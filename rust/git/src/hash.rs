@@ -28,7 +28,7 @@ pub const GIT_HASH_NALGOS: u32 = GIT_HASH_SHA256 + 1;
 /// the ID. `algo` is one of the `GIT_HASH_*` constants, which index
 /// `hash_algos[]`.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ObjectId {
     pub hash: [u8; GIT_MAX_RAWSZ],
     pub algo: u32,

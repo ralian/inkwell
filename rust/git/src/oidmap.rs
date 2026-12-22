@@ -1,28 +1,8 @@
-//! Object-ID-keyed hash map built on [`Hashmap`]. Mirrors `git/oidmap.h`.
+//! Object-ID-keyed maps and sets. Replaces `git/oidmap.h` and `git/oidset.h`.
+
+use std::collections::{HashMap, HashSet};
 
 use crate::hash::ObjectId;
-use crate::hashmap::{Hashmap, HashmapEntry, HashmapIter};
 
-/// `struct oidmap_entry`: embedded as the first member of each user struct
-/// stored in an [`Oidmap`].
-#[repr(C)]
-#[derive(Debug)]
-pub struct OidmapEntry {
-    /// For the hashmap's own use.
-    pub internal_entry: HashmapEntry,
-    pub oid: ObjectId,
-}
-
-/// `struct oidmap`.
-#[repr(C)]
-#[derive(Debug)]
-pub struct Oidmap {
-    pub map: Hashmap,
-}
-
-/// `struct oidmap_iter`.
-#[repr(C)]
-#[derive(Debug)]
-pub struct OidmapIter {
-    pub h_iter: HashmapIter,
-}
+pub type Oidmap<V> = HashMap<ObjectId, V>;
+pub type Oidset = HashSet<ObjectId>;

@@ -24,7 +24,7 @@ pub const GIT_OID_MAX_HEXSIZE: usize = GIT_OID_SHA256_HEXSIZE;
 /// `git_oid`: an object ID. The first raw-size bytes of `id` for `type_`
 /// hold the ID.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct GitOid {
     /// C field `type`: one of the `GIT_OID_*` type constants.
     pub type_: GitOidT,

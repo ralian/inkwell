@@ -1,20 +1,9 @@
-//! Growable strings. Mirrors `src/util/str.h` (the `str` component).
+//! Growable strings. The buffer replaces `git_str` from `src/util/str.h`.
 
-use std::ffi::{c_char, c_uint};
+use std::ffi::c_uint;
 
-/// `git_str`: a growable, NUL-terminated byte buffer.
-///
-/// `ptr` holds `size` bytes plus a NUL, in an allocation of `asize` bytes.
-/// An unallocated `git_str` points `ptr` at the shared `git_str__initstr`
-/// in C, so a zeroed value is not a valid empty `git_str`. `asize == 0`
-/// with a non-NULL `ptr` borrows memory it does not own.
-#[repr(C)]
-#[derive(Debug)]
-pub struct GitStr {
-    pub ptr: *mut c_char,
-    pub asize: usize,
-    pub size: usize,
-}
+/// `git_str`: a growable byte buffer.
+pub type GitStr = Vec<u8>;
 
 /// `git_str_bom_t`: byte order marks recognised at the start of text.
 #[repr(C)]
