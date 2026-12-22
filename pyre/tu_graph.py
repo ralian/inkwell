@@ -8,25 +8,47 @@ followed, so edges reflect direct dependencies only.
 
 Nodes are clustered by the directory they live in.
 """
+
 import argparse
 import os
 import re
 import sys
 from collections import defaultdict
 
-INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.M)
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*[<"]([^">]+)[">]', re.MULTILINE)
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description=__doc__,
-                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     p.add_argument("root", help="project root (paths in the graph are relative to it)")
-    p.add_argument("--src", action="append", default=[],
-                   help="source directory to scan, relative to root (repeatable; default: root)")
-    p.add_argument("-I", dest="incdirs", action="append", default=[],
-                   help="include search directory, relative to root (repeatable)")
-    p.add_argument("--exclude", action="append", default=[],
-                   help="path prefix, relative to root, to skip (repeatable)")
+    p.add_argument(
+        "--src",
+        action="append",
+        default=[],
+        help="source directory to scan, relative to root (repeatable; default: root)",
+    )
+    p.add_argument(
+        "-I",
+        dest="incdirs",
+        action="append",
+        default=[],
+        help="include search directory, relative to root (repeatable)",
+    )
+    p.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        help="path prefix, relative to root, to skip (repeatable)",
+    )
+    p.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        help="keep only these component ids or path prefixes "
+        "(repeatable; default: every scanned component)",
+    )
     p.add_argument("--name", default="tu_graph", help="graph name")
     p.add_argument("-o", "--output", help="output file (default: stdout)")
     return p.parse_args()
@@ -38,8 +60,12 @@ def scan(root, srcs, excludes):
     for src in srcs or ["."]:
         for dirpath, dirnames, filenames in os.walk(os.path.join(root, src)):
             rel_dir = os.path.relpath(dirpath, root)
-            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".")
-                                 and not excluded(os.path.normpath(os.path.join(rel_dir, d)), excludes))
+            dirnames[:] = sorted(
+                d
+                for d in dirnames
+                if not d.startswith(".")
+                and not excluded(os.path.normpath(os.path.join(rel_dir, d)), excludes)
+            )
             for f in filenames:
                 if not f.endswith((".c", ".h")):
                     continue
@@ -48,11 +74,26 @@ def scan(root, srcs, excludes):
                     continue
                 files[rel[:-2]].append(rel)
     # A component exists only if it has a .c file.
-    return {cid: sorted(fs) for cid, fs in files.items() if any(f.endswith(".c") for f in fs)}
+    return {
+        cid: sorted(fs)
+        for cid, fs in files.items()
+        if any(f.endswith(".c") for f in fs)
+    }
 
 
 def excluded(rel, excludes):
-    return any(rel == e or rel.startswith(e.rstrip("/") + "/") for e in excludes)
+    stem = rel[:-2] if rel.endswith((".c", ".h")) else rel
+    for e in excludes:
+        e = e.rstrip("/")
+        if rel == e or stem == e or rel.startswith(e + "/") or stem.startswith(e + "/"):
+            return True
+    return False
+
+
+def selected(cid, only):
+    if not only:
+        return True
+    return any(cid == o or cid.startswith(o.rstrip("/") + "/") for o in only)
 
 
 def resolve(root, including_file, inc, incdirs):
@@ -68,6 +109,8 @@ def main():
     a = parse_args()
     root = os.path.abspath(a.root)
     comps = scan(root, a.src, a.exclude)
+    if a.only:
+        comps = {cid: fs for cid, fs in comps.items() if selected(cid, a.only)}
 
     edges = set()
     for cid, fs in comps.items():
@@ -89,10 +132,12 @@ def main():
     def q(s):
         return '"' + s.replace('"', '\\"') + '"'
 
-    out = [f"digraph {q(a.name)} {{",
-           "  rankdir=LR;",
-           "  node [shape=box, fontname=\"Helvetica\", fontsize=10];",
-           ""]
+    out = [
+        f"digraph {q(a.name)} {{",
+        "  rankdir=LR;",
+        '  node [shape=box, fontname="Helvetica", fontsize=10];',
+        "",
+    ]
     for i, d in enumerate(sorted(by_dir)):
         out.append(f"  subgraph cluster_{i} {{")
         out.append(f"    label={q(d)};")

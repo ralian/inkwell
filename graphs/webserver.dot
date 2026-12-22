@@ -1,0 +1,67 @@
+digraph "webserver" {
+  rankdir=LR;
+  node [shape=box, fontname="Helvetica", fontsize=10];
+
+  subgraph cluster_0 {
+    label="git";
+    "git/credential" [label="credential"];
+    "git/http" [label="http"];
+    "git/http-backend" [label="http-backend"];
+    "git/http-fetch" [label="http-fetch"];
+    "git/http-push" [label="http-push"];
+    "git/http-walker" [label="http-walker"];
+    "git/remote-curl" [label="remote-curl"];
+    "git/walker" [label="walker"];
+  }
+  subgraph cluster_1 {
+    label="libgit2/src/libgit2/streams";
+    "libgit2/src/libgit2/streams/mbedtls" [label="mbedtls"];
+    "libgit2/src/libgit2/streams/openssl" [label="openssl"];
+    "libgit2/src/libgit2/streams/openssl_dynamic" [label="openssl_dynamic"];
+    "libgit2/src/libgit2/streams/openssl_legacy" [label="openssl_legacy"];
+    "libgit2/src/libgit2/streams/schannel" [label="schannel"];
+    "libgit2/src/libgit2/streams/stransport" [label="stransport"];
+    "libgit2/src/libgit2/streams/tls" [label="tls"];
+  }
+  subgraph cluster_2 {
+    label="libgit2/src/libgit2/transports";
+    "libgit2/src/libgit2/transports/auth" [label="auth"];
+    "libgit2/src/libgit2/transports/auth_gssapi" [label="auth_gssapi"];
+    "libgit2/src/libgit2/transports/auth_ntlmclient" [label="auth_ntlmclient"];
+    "libgit2/src/libgit2/transports/auth_sspi" [label="auth_sspi"];
+    "libgit2/src/libgit2/transports/http" [label="http"];
+    "libgit2/src/libgit2/transports/httpclient" [label="httpclient"];
+    "libgit2/src/libgit2/transports/httpparser" [label="httpparser"];
+    "libgit2/src/libgit2/transports/winhttp" [label="winhttp"];
+  }
+
+  "git/http" -> "git/credential";
+  "git/http-fetch" -> "git/http";
+  "git/http-fetch" -> "git/walker";
+  "git/http-push" -> "git/http";
+  "git/http-walker" -> "git/http";
+  "git/http-walker" -> "git/walker";
+  "git/remote-curl" -> "git/credential";
+  "git/remote-curl" -> "git/http";
+  "git/remote-curl" -> "git/walker";
+  "libgit2/src/libgit2/streams/openssl" -> "libgit2/src/libgit2/streams/openssl_dynamic";
+  "libgit2/src/libgit2/streams/openssl" -> "libgit2/src/libgit2/streams/openssl_legacy";
+  "libgit2/src/libgit2/streams/openssl_dynamic" -> "libgit2/src/libgit2/streams/openssl";
+  "libgit2/src/libgit2/streams/openssl_legacy" -> "libgit2/src/libgit2/streams/openssl";
+  "libgit2/src/libgit2/streams/openssl_legacy" -> "libgit2/src/libgit2/streams/openssl_dynamic";
+  "libgit2/src/libgit2/streams/tls" -> "libgit2/src/libgit2/streams/mbedtls";
+  "libgit2/src/libgit2/streams/tls" -> "libgit2/src/libgit2/streams/openssl";
+  "libgit2/src/libgit2/streams/tls" -> "libgit2/src/libgit2/streams/schannel";
+  "libgit2/src/libgit2/streams/tls" -> "libgit2/src/libgit2/streams/stransport";
+  "libgit2/src/libgit2/transports/auth_gssapi" -> "libgit2/src/libgit2/transports/auth";
+  "libgit2/src/libgit2/transports/auth_ntlmclient" -> "libgit2/src/libgit2/transports/auth";
+  "libgit2/src/libgit2/transports/auth_sspi" -> "libgit2/src/libgit2/transports/auth";
+  "libgit2/src/libgit2/transports/http" -> "libgit2/src/libgit2/streams/tls";
+  "libgit2/src/libgit2/transports/http" -> "libgit2/src/libgit2/transports/auth";
+  "libgit2/src/libgit2/transports/http" -> "libgit2/src/libgit2/transports/httpclient";
+  "libgit2/src/libgit2/transports/httpclient" -> "libgit2/src/libgit2/streams/tls";
+  "libgit2/src/libgit2/transports/httpclient" -> "libgit2/src/libgit2/transports/auth";
+  "libgit2/src/libgit2/transports/httpclient" -> "libgit2/src/libgit2/transports/http";
+  "libgit2/src/libgit2/transports/httpclient" -> "libgit2/src/libgit2/transports/httpparser";
+  "libgit2/src/libgit2/transports/winhttp" -> "libgit2/src/libgit2/transports/http";
+}

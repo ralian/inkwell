@@ -113,29 +113,15 @@ digraph "libgit2" {
   }
   subgraph cluster_1 {
     label="src/libgit2/streams";
-    "src/libgit2/streams/mbedtls" [label="mbedtls"];
-    "src/libgit2/streams/openssl" [label="openssl"];
-    "src/libgit2/streams/openssl_dynamic" [label="openssl_dynamic"];
-    "src/libgit2/streams/openssl_legacy" [label="openssl_legacy"];
     "src/libgit2/streams/registry" [label="registry"];
-    "src/libgit2/streams/schannel" [label="schannel"];
     "src/libgit2/streams/socket" [label="socket"];
-    "src/libgit2/streams/stransport" [label="stransport"];
-    "src/libgit2/streams/tls" [label="tls"];
   }
   subgraph cluster_2 {
     label="src/libgit2/transports";
-    "src/libgit2/transports/auth" [label="auth"];
-    "src/libgit2/transports/auth_gssapi" [label="auth_gssapi"];
-    "src/libgit2/transports/auth_ntlmclient" [label="auth_ntlmclient"];
-    "src/libgit2/transports/auth_sspi" [label="auth_sspi"];
     "src/libgit2/transports/bundle" [label="bundle"];
     "src/libgit2/transports/credential" [label="credential"];
     "src/libgit2/transports/credential_helpers" [label="credential_helpers"];
     "src/libgit2/transports/git" [label="git"];
-    "src/libgit2/transports/http" [label="http"];
-    "src/libgit2/transports/httpclient" [label="httpclient"];
-    "src/libgit2/transports/httpparser" [label="httpparser"];
     "src/libgit2/transports/local" [label="local"];
     "src/libgit2/transports/smart" [label="smart"];
     "src/libgit2/transports/smart_pkt" [label="smart_pkt"];
@@ -143,7 +129,6 @@ digraph "libgit2" {
     "src/libgit2/transports/ssh" [label="ssh"];
     "src/libgit2/transports/ssh_exec" [label="ssh_exec"];
     "src/libgit2/transports/ssh_libssh2" [label="ssh_libssh2"];
-    "src/libgit2/transports/winhttp" [label="winhttp"];
   }
   subgraph cluster_3 {
     label="src/util";
@@ -534,8 +519,6 @@ digraph "libgit2" {
   "src/libgit2/libgit2" -> "src/libgit2/oid";
   "src/libgit2/libgit2" -> "src/libgit2/refdb_reftable";
   "src/libgit2/libgit2" -> "src/libgit2/settings";
-  "src/libgit2/libgit2" -> "src/libgit2/streams/mbedtls";
-  "src/libgit2/libgit2" -> "src/libgit2/streams/openssl";
   "src/libgit2/libgit2" -> "src/libgit2/streams/registry";
   "src/libgit2/libgit2" -> "src/libgit2/streams/socket";
   "src/libgit2/libgit2" -> "src/libgit2/sysdir";
@@ -837,12 +820,9 @@ digraph "libgit2" {
   "src/libgit2/settings" -> "src/libgit2/object";
   "src/libgit2/settings" -> "src/libgit2/odb";
   "src/libgit2/settings" -> "src/libgit2/refs";
-  "src/libgit2/settings" -> "src/libgit2/streams/mbedtls";
-  "src/libgit2/settings" -> "src/libgit2/streams/openssl";
   "src/libgit2/settings" -> "src/libgit2/streams/registry";
   "src/libgit2/settings" -> "src/libgit2/streams/socket";
   "src/libgit2/settings" -> "src/libgit2/sysdir";
-  "src/libgit2/settings" -> "src/libgit2/transports/http";
   "src/libgit2/settings" -> "src/libgit2/transports/smart";
   "src/libgit2/settings" -> "src/libgit2/transports/ssh_libssh2";
   "src/libgit2/settings" -> "src/util/alloc";
@@ -878,37 +858,10 @@ digraph "libgit2" {
   "src/libgit2/status" -> "src/util/vector";
   "src/libgit2/status" -> "src/util/wildmatch";
   "src/libgit2/strarray" -> "src/util/util";
-  "src/libgit2/streams/mbedtls" -> "src/libgit2/streams/socket";
-  "src/libgit2/streams/mbedtls" -> "src/util/runtime";
-  "src/libgit2/streams/mbedtls" -> "src/util/util";
-  "src/libgit2/streams/openssl" -> "src/libgit2/settings";
-  "src/libgit2/streams/openssl" -> "src/libgit2/streams/openssl_dynamic";
-  "src/libgit2/streams/openssl" -> "src/libgit2/streams/openssl_legacy";
-  "src/libgit2/streams/openssl" -> "src/libgit2/streams/socket";
-  "src/libgit2/streams/openssl" -> "src/util/net";
-  "src/libgit2/streams/openssl" -> "src/util/posix";
-  "src/libgit2/streams/openssl" -> "src/util/runtime";
-  "src/libgit2/streams/openssl_dynamic" -> "src/libgit2/streams/openssl";
-  "src/libgit2/streams/openssl_dynamic" -> "src/util/runtime";
-  "src/libgit2/streams/openssl_legacy" -> "src/libgit2/streams/openssl";
-  "src/libgit2/streams/openssl_legacy" -> "src/libgit2/streams/openssl_dynamic";
-  "src/libgit2/streams/openssl_legacy" -> "src/util/runtime";
-  "src/libgit2/streams/registry" -> "src/libgit2/streams/mbedtls";
-  "src/libgit2/streams/registry" -> "src/libgit2/streams/openssl";
-  "src/libgit2/streams/registry" -> "src/libgit2/streams/stransport";
-  "src/libgit2/streams/registry" -> "src/libgit2/streams/tls";
   "src/libgit2/streams/registry" -> "src/util/runtime";
-  "src/libgit2/streams/schannel" -> "src/libgit2/streams/socket";
   "src/libgit2/streams/socket" -> "src/libgit2/streams/registry";
   "src/libgit2/streams/socket" -> "src/util/posix";
   "src/libgit2/streams/socket" -> "src/util/runtime";
-  "src/libgit2/streams/stransport" -> "src/libgit2/streams/socket";
-  "src/libgit2/streams/stransport" -> "src/libgit2/trace";
-  "src/libgit2/streams/tls" -> "src/libgit2/streams/mbedtls";
-  "src/libgit2/streams/tls" -> "src/libgit2/streams/openssl";
-  "src/libgit2/streams/tls" -> "src/libgit2/streams/registry";
-  "src/libgit2/streams/tls" -> "src/libgit2/streams/schannel";
-  "src/libgit2/streams/tls" -> "src/libgit2/streams/stransport";
   "src/libgit2/submodule" -> "src/libgit2/branch";
   "src/libgit2/submodule" -> "src/libgit2/buf";
   "src/libgit2/submodule" -> "src/libgit2/clone";
@@ -946,11 +899,6 @@ digraph "libgit2" {
   "src/libgit2/transport" -> "src/libgit2/bundle";
   "src/libgit2/transport" -> "src/util/fs_path";
   "src/libgit2/transport" -> "src/util/net";
-  "src/libgit2/transports/auth" -> "src/util/net";
-  "src/libgit2/transports/auth_gssapi" -> "src/libgit2/transports/auth";
-  "src/libgit2/transports/auth_ntlmclient" -> "src/libgit2/transports/auth";
-  "src/libgit2/transports/auth_ntlmclient" -> "src/util/str";
-  "src/libgit2/transports/auth_sspi" -> "src/libgit2/transports/auth";
   "src/libgit2/transports/bundle" -> "src/libgit2/bundle";
   "src/libgit2/transports/bundle" -> "src/libgit2/odb";
   "src/libgit2/transports/bundle" -> "src/libgit2/refs";
@@ -961,23 +909,6 @@ digraph "libgit2" {
   "src/libgit2/transports/bundle" -> "src/util/posix";
   "src/libgit2/transports/git" -> "src/libgit2/streams/socket";
   "src/libgit2/transports/git" -> "src/util/net";
-  "src/libgit2/transports/http" -> "src/libgit2/remote";
-  "src/libgit2/transports/http" -> "src/libgit2/settings";
-  "src/libgit2/transports/http" -> "src/libgit2/streams/socket";
-  "src/libgit2/transports/http" -> "src/libgit2/streams/tls";
-  "src/libgit2/transports/http" -> "src/libgit2/trace";
-  "src/libgit2/transports/http" -> "src/libgit2/transports/auth";
-  "src/libgit2/transports/http" -> "src/libgit2/transports/httpclient";
-  "src/libgit2/transports/http" -> "src/libgit2/transports/smart";
-  "src/libgit2/transports/http" -> "src/util/net";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/streams/socket";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/streams/tls";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/trace";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/transports/auth";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/transports/http";
-  "src/libgit2/transports/httpclient" -> "src/libgit2/transports/httpparser";
-  "src/libgit2/transports/httpclient" -> "src/util/net";
-  "src/libgit2/transports/httpclient" -> "src/util/vector";
   "src/libgit2/transports/local" -> "src/libgit2/odb";
   "src/libgit2/transports/local" -> "src/libgit2/pack-objects";
   "src/libgit2/transports/local" -> "src/libgit2/proxy";
@@ -1020,12 +951,6 @@ digraph "libgit2" {
   "src/libgit2/transports/ssh_libssh2" -> "src/libgit2/transports/smart";
   "src/libgit2/transports/ssh_libssh2" -> "src/util/net";
   "src/libgit2/transports/ssh_libssh2" -> "src/util/runtime";
-  "src/libgit2/transports/winhttp" -> "src/libgit2/remote";
-  "src/libgit2/transports/winhttp" -> "src/libgit2/repository";
-  "src/libgit2/transports/winhttp" -> "src/libgit2/transports/http";
-  "src/libgit2/transports/winhttp" -> "src/libgit2/transports/smart";
-  "src/libgit2/transports/winhttp" -> "src/util/posix";
-  "src/libgit2/transports/winhttp" -> "src/util/str";
   "src/libgit2/tree" -> "src/libgit2/commit";
   "src/libgit2/tree" -> "src/libgit2/index";
   "src/libgit2/tree" -> "src/libgit2/odb";

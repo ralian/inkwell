@@ -17,8 +17,10 @@ counterpart in the libgit2 plan.
   `negotiator/skipping`
 - Partial clone: `promisor-remote`, `list-objects-filter`,
   `list-objects-filter-options`, `fetch-object-info`
-- Dumb HTTP and remote helpers: `walker`, `http-walker`,
-  `transport-helper`
+- Remote helpers: `transport-helper`
+
+Dumb HTTP (`walker`, `http-walker`) moved to `graphs/webserver.dot`
+with the rest of the smart-HTTP / web stack.
 
 libgit2 is a client and speaks the older smart protocol. Its fetch path
 does have basic want/have negotiation.

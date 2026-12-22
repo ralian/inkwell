@@ -12,7 +12,7 @@ libgit2, and the Python extension module.
 
 ## Phase 1: data structures
 
-The first step of the conversion (see `plan.md` in the repository root) is
+The first step of the conversion (see `plan/plan.md`) is
 to port the C structs of the components that are primarily data
 structures. Only the structs are ported so far; the functions that operate
 on them are still C.
@@ -50,7 +50,7 @@ EWAH bitmaps (`ewah_bitmap`, `ewah_iterator`, `ewah_or_iterator`,
 `git_pool` and `struct git_pool_page`, `git_bitvec`, `git_array_t(T)` (as
 the generic `GitArray<T>`), `git_strarray` and `git_oidarray`.
 
-That is 23 components and 40 types. `plan.md` has the full table, with
+That is 23 components and 40 types. `plan/plan.md` has the full table, with
 each component's level in the conversion order.
 
 ### Not ported yet

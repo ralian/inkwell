@@ -13,6 +13,13 @@ are translation units (`foo.c` + `foo.h`) and whose edges are direct
 the command-line interface (`builtin/` and the standalone programs), and the
 libgit2 graph leaves out its `src/cli/` command-line tool.
 
+Smart HTTP and the same-layer web stack (HTTP clients and servers, TLS,
+HTTP authentication, dumb-HTTP walkers) live in `graphs/webserver.dot`.
+Those units will be reimplemented in Python. Pack streaming stays in the
+git and libgit2 graphs: `pkt-line`, `sideband`, protocol negotiation,
+`fetch-pack` / `send-pack` / `upload-pack`, and libgit2's `smart`,
+`smart_pkt`, and `smart_protocol`.
+
 ```sh
 uv sync
 
@@ -20,13 +27,32 @@ uv run pyre-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
     --exclude compat --exclude Documentation --exclude tools \
     --exclude compiler-tricks \
     --exclude builtin \
-    $(for f in common-main daemon git http-backend http-fetch http-push \
-               imap-send remote-curl scalar shell; do
-        echo --exclude $f.c --exclude $f.h; done) \
+    --exclude common-main --exclude daemon --exclude git \
+    --exclude http --exclude http-backend --exclude http-fetch \
+    --exclude http-push --exclude http-walker --exclude imap-send \
+    --exclude remote-curl --exclude scalar --exclude shell \
+    --exclude walker --exclude credential \
     --name git -o graphs/git.dot
 
 uv run pyre-tu-graph libgit2 --src src --exclude src/cli \
+    --exclude src/libgit2/transports/http \
+    --exclude src/libgit2/transports/httpclient \
+    --exclude src/libgit2/transports/httpparser \
+    --exclude src/libgit2/transports/winhttp \
+    --exclude src/libgit2/transports/auth \
+    --exclude src/libgit2/transports/auth_gssapi \
+    --exclude src/libgit2/transports/auth_ntlmclient \
+    --exclude src/libgit2/transports/auth_sspi \
+    --exclude src/libgit2/streams/tls \
+    --exclude src/libgit2/streams/openssl \
+    --exclude src/libgit2/streams/openssl_dynamic \
+    --exclude src/libgit2/streams/openssl_legacy \
+    --exclude src/libgit2/streams/mbedtls \
+    --exclude src/libgit2/streams/schannel \
+    --exclude src/libgit2/streams/stransport \
     -I src/libgit2 -I src/util -I include --name libgit2 -o graphs/libgit2.dot
+
+uv run python -m pyre.webserver_graph -o graphs/webserver.dot
 ```
 
 ## Native (Rust) components
@@ -47,7 +73,7 @@ uv run python -c "import pyre._native as n; print(n.VERSION)"
 
 `rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`) hold Rust ports
 of the C code, starting with data structures as `#[repr(C)]` types (see
-`plan.md`, phase 1). Their tests compile a probe against the real C headers
+`plan/plan.md`, phase 1). Their tests compile a probe against the real C headers
 and check every type's size, alignment, field offsets and bitfields, so they
 need the `git/` and `libgit2/` sources and a C compiler (`$CC` or `cc`).
 See [`rust/README.md`](rust/README.md) for what is ported and its current
