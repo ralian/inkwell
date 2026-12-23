@@ -68,9 +68,9 @@ static long long rd(const char *data, size_t len, int what)
 
 /// The FNV-1a hash of `bytes`, shifted to fit a `long long`.
 fn fnv_bytes(bytes: &[u8]) -> i128 {
-    let h = bytes
-        .iter()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3));
+    let h = bytes.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    });
     i128::from(h >> 1)
 }
 
@@ -193,7 +193,10 @@ fn matches_c() {
                         .constant(&format!("rd({data}, {len}, 1)"), b.bit_size() as i128)
                         .constant(&format!("rd({data}, {len}, 2)"), b.buffer().len() as i128)
                         .constant(&format!("rd({data}, {len}, 3)"), b.rlw_position() as i128)
-                        .constant(&format!("rd({data}, {len}, 4)"), fnv(b.buffer().iter().copied()));
+                        .constant(
+                            &format!("rd({data}, {len}, 4)"),
+                            fnv(b.buffer().iter().copied()),
+                        );
                 }
                 None => {
                     probe.constant(&format!("rd({data}, {len}, 0)"), -1);

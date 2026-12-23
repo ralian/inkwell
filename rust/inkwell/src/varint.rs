@@ -76,10 +76,18 @@ fn encoded_len(buf: &[u8]) -> Option<usize> {
 /// * `out`: the buffer to append to.
 /// * `value`: the number to encode.
 pub fn push_varint(out: &mut Vec<u8>, value: u64) -> usize {
-    let groups: Vec<u8> = successors(Some(value), |&v| (v > u64::from(PAYLOAD)).then(|| (v >> 7) - 1))
-        .enumerate()
-        .map(|(i, v)| if i == 0 { v as u8 & PAYLOAD } else { v as u8 | MORE })
-        .collect();
+    let groups: Vec<u8> = successors(Some(value), |&v| {
+        (v > u64::from(PAYLOAD)).then(|| (v >> 7) - 1)
+    })
+    .enumerate()
+    .map(|(i, v)| {
+        if i == 0 {
+            v as u8 & PAYLOAD
+        } else {
+            v as u8 | MORE
+        }
+    })
+    .collect();
     out.extend(groups.iter().rev());
     groups.len()
 }
@@ -172,8 +180,13 @@ pub fn decode_varint(buf: &[u8]) -> Option<(u64, usize)> {
 pub fn push_size(out: &mut Vec<u8>, value: u64) -> usize {
     let start = out.len();
     out.extend(
-        successors(Some(value), |&v| (v > u64::from(PAYLOAD)).then_some(v >> 7))
-            .map(|v| if v > u64::from(PAYLOAD) { v as u8 | MORE } else { v as u8 }),
+        successors(Some(value), |&v| (v > u64::from(PAYLOAD)).then_some(v >> 7)).map(|v| {
+            if v > u64::from(PAYLOAD) {
+                v as u8 | MORE
+            } else {
+                v as u8
+            }
+        }),
     );
     out.len() - start
 }
@@ -287,7 +300,12 @@ pub fn push_object_header(out: &mut Vec<u8>, type_code: u8, size: u64) -> Option
         )
         .collect();
     let last = groups.len() - 1;
-    out.extend(groups.iter().enumerate().map(|(i, &g)| if i < last { g | MORE } else { g }));
+    out.extend(
+        groups
+            .iter()
+            .enumerate()
+            .map(|(i, &g)| if i < last { g | MORE } else { g }),
+    );
     Some(groups.len())
 }
 
@@ -329,6 +347,8 @@ pub fn decode_object_header(buf: &[u8]) -> Option<(u8, u64, usize)> {
     let size = rest
         .iter()
         .zip((4..).step_by(7))
-        .fold(u64::from(first & 0xf), |size, (&b, shift)| size | u64::from(b & PAYLOAD) << shift);
+        .fold(u64::from(first & 0xf), |size, (&b, shift)| {
+            size | u64::from(b & PAYLOAD) << shift
+        });
     Some((first >> 4 & 7, size, len))
 }

@@ -69,4 +69,4 @@ bits and drops bits that do not fit. Rust follows git.
 Delta copy opcodes store their offset and size as up to 4 and 3 little-endian
 bytes, with a bitmask in the opcode saying which bytes are present and the
 rest zero. That is fixed-width, not variable-length, and stays in
-`inkwell::diff_delta` (and later `patch-delta`).
+`inkwell::diff`.

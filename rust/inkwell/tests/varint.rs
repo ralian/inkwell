@@ -154,11 +154,17 @@ fn every_varint_is_the_only_encoding_of_its_value() {
 fn bad_input_is_rejected() {
     assert_eq!(decode_varint(&[]), None);
     assert_eq!(decode_varint(&[0x80, 0x80]), None);
-    assert_eq!(decode_varint(&[0xff; 9].iter().chain(&[0x7f]).copied().collect::<Vec<_>>()), None);
+    assert_eq!(
+        decode_varint(&[0xff; 9].iter().chain(&[0x7f]).copied().collect::<Vec<_>>()),
+        None
+    );
     assert_eq!(decode_size(&[]), None);
     assert_eq!(decode_size(&[0xff, 0xff]), None);
     assert_eq!(decode_size(&[[0xff; 9].as_slice(), &[0x02]].concat()), None);
-    assert_eq!(decode_size(&[[0x80; 12].as_slice(), &[0x00]].concat()), Some((0, 13)));
+    assert_eq!(
+        decode_size(&[[0x80; 12].as_slice(), &[0x00]].concat()),
+        Some((0, 13))
+    );
     assert_eq!(decode_object_header(&[]), None);
     assert_eq!(decode_object_header(&[0x80; 9]), None);
     for t in [0, 8, 255] {
@@ -209,8 +215,14 @@ fn matches_c() {
         .header("object.h")
         .header("pack.h")
         .prelude(STUBS)
-        .prelude(&c_function(&packfile, "size_t unpack_object_header_buffer("))
-        .prelude(&c_function(&pack_write, "int encode_in_pack_object_header("))
+        .prelude(&c_function(
+            &packfile,
+            "size_t unpack_object_header_buffer(",
+        ))
+        .prelude(&c_function(
+            &pack_write,
+            "int encode_in_pack_object_header(",
+        ))
         .prelude(WRAPPERS);
 
     for v in values() {
@@ -233,7 +245,10 @@ fn matches_c() {
     // buffer, so they only get complete encodings. The probe's string
     // literals end in a NUL, which completes any input for decode_varint.
     let varints = inputs(values().into_iter().map(|v| encode(push_varint, v)));
-    for input in varints.iter().filter(|i| i.last().is_some_and(|b| b & 0x80 == 0)) {
+    for input in varints
+        .iter()
+        .filter(|i| i.last().is_some_and(|b| b & 0x80 == 0))
+    {
         let (v, used) = decode_varint(input).unwrap_or((0, 0));
         let s = c_string(input);
         probe.constant(&format!("dv({s}, 0)"), ll(v));
@@ -244,7 +259,9 @@ fn matches_c() {
     // checked in Rust (bad_input_is_rejected).
     let sizes = inputs(values().into_iter().map(|v| encode(push_size, v)));
     for input in sizes.iter() {
-        let Some((v, used)) = decode_size(input) else { continue };
+        let Some((v, used)) = decode_size(input) else {
+            continue;
+        };
         let s = c_string(input);
         probe.constant(&format!("ds({s}, {}, 0)", input.len()), ll(v));
         probe.constant(&format!("ds({s}, {}, 1)", input.len()), used as i128);

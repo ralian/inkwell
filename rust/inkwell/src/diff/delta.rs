@@ -1,9 +1,9 @@
 //! Delta compression from `git/diff-delta.c` and `git/delta.h`.
 //!
 //! A delta rebuilds a target buffer from a source buffer with copy and
-//! insert opcodes, in the format `patch_delta` reads. The output is byte for
-//! byte the delta git creates; `plan/diff-delta.md` lists what replaces the C
-//! machinery.
+//! insert opcodes, in the format [`super::patch`] reads. The output is byte
+//! for byte the delta git creates; `plan/diff-delta.md` lists what replaces
+//! the C machinery.
 //!
 //! # Warning
 //!
@@ -294,7 +294,7 @@ impl<'a> DeltaIndex<'a> {
 /// **`max_size` can reject a delta that fits**, and **only the first 4 GiB
 /// of `src` is indexed.** Both match git; see [`DeltaIndex::create_delta`]
 /// and [`DeltaIndex::new`].
-pub fn diff_delta(src: &[u8], trg: &[u8], max_size: Option<usize>) -> Option<Vec<u8>> {
+pub fn delta(src: &[u8], trg: &[u8], max_size: Option<usize>) -> Option<Vec<u8>> {
     DeltaIndex::new(src)?.create_delta(trg, max_size)
 }
 

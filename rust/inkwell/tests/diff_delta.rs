@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rng, git_dir};
-use inkwell::diff_delta::{DeltaIndex, diff_delta};
+use inkwell::diff::{DeltaIndex, delta, patch};
 use layout_check::{Probe, c_string};
 
 /// A `die` stub for the overflow checks in `git-compat-util.h`, then
@@ -35,45 +35,6 @@ fn fnv(bytes: &[u8]) -> i128 {
         (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     });
     i128::from(h >> 1)
-}
-
-fn varint(delta: &mut impl Iterator<Item = u8>) -> usize {
-    let mut size = 0;
-    for shift in (0..).step_by(7) {
-        let b = delta.next().expect("truncated size");
-        size |= usize::from(b & 0x7f) << shift;
-        if b & 0x80 == 0 {
-            break;
-        }
-    }
-    size
-}
-
-/// Rebuild the target from `src` and `delta`, as `patch_delta` does.
-fn apply(src: &[u8], delta: &[u8]) -> Vec<u8> {
-    let mut d = delta.iter().copied();
-    assert_eq!(varint(&mut d), src.len(), "source size");
-    let mut out = Vec::with_capacity(varint(&mut d));
-    while let Some(cmd) = d.next() {
-        if cmd & 0x80 == 0 {
-            assert_ne!(cmd, 0, "reserved opcode");
-            out.extend(d.by_ref().take(cmd.into()));
-            continue;
-        }
-        let mut field = |first: u32, bytes: u32| {
-            (0..bytes)
-                .filter(|i| cmd & 1 << (first + i) != 0)
-                .map(|i| usize::from(d.next().expect("truncated copy")) << (8 * i))
-                .sum::<usize>()
-        };
-        let off = field(0, 4);
-        let len = match field(4, 2) {
-            0 => 0x10000,
-            n => n,
-        };
-        out.extend_from_slice(&src[off..off + len]);
-    }
-    out
 }
 
 struct Case {
@@ -153,8 +114,12 @@ fn cases() -> Vec<Case> {
 #[test]
 fn deltas_rebuild_the_target() {
     for Case { name, src, trg } in cases() {
-        match diff_delta(&src, &trg, None) {
-            Some(delta) => assert_eq!(apply(&src, &delta), trg, "{name}"),
+        match delta(&src, &trg, None) {
+            Some(created) => assert_eq!(
+                patch(&src, &created).as_deref(),
+                Some(trg.as_slice()),
+                "{name}"
+            ),
             None => assert!(src.is_empty() || trg.is_empty(), "{name}: no delta"),
         }
     }
@@ -167,7 +132,7 @@ fn index_is_reusable() {
     let index = DeltaIndex::new(&src).expect("index");
     assert!(index.mem_size() > 0);
     (0..4).map(|_| rng.edit(&src, 5)).for_each(|trg| {
-        assert_eq!(index.create_delta(&trg, None), diff_delta(&src, &trg, None));
+        assert_eq!(index.create_delta(&trg, None), delta(&src, &trg, None));
     });
 }
 
@@ -176,18 +141,15 @@ fn max_size_limits_the_delta() {
     let mut rng = Rng::new(11);
     let src = rng.text(200);
     let trg = rng.edit(&src, 4);
-    let delta = diff_delta(&src, &trg, None).expect("delta");
+    let created = delta(&src, &trg, None).expect("delta");
+    assert_eq!(delta(&src, &trg, Some(usize::MAX)), Some(created.clone()));
     assert_eq!(
-        diff_delta(&src, &trg, Some(usize::MAX)),
-        Some(delta.clone())
-    );
-    assert_eq!(
-        diff_delta(&src, &trg, Some(delta.len())),
+        delta(&src, &trg, Some(created.len())),
         None,
         "like git, the limit applies before an insert merges into the next copy"
     );
-    assert_eq!(diff_delta(&src, &trg, Some(delta.len() - 1)), None);
-    assert_eq!(diff_delta(&src, &trg, Some(0)), None);
+    assert_eq!(delta(&src, &trg, Some(created.len() - 1)), None);
+    assert_eq!(delta(&src, &trg, Some(0)), None);
 }
 
 #[test]
@@ -211,11 +173,11 @@ fn deltas_match_c() {
                 c_string(&trg)
             ));
         let args = format!("{name}_src, {}, {name}_trg, {}", src.len(), trg.len());
-        let limits = diff_delta(&src, &trg, None)
+        let limits = delta(&src, &trg, None)
             .map(|d| vec![0, d.len(), d.len() - 1])
             .unwrap_or_else(|| vec![0]);
         for max in limits {
-            let rust = diff_delta(&src, &trg, (max > 0).then_some(max));
+            let rust = delta(&src, &trg, (max > 0).then_some(max));
             let size = rust.as_ref().map_or(-1, |d| d.len() as i128);
             let hash = rust.as_deref().map_or(-1, fnv);
             probe

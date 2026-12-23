@@ -1,6 +1,6 @@
 //! The plain, uncompressed bitmap, from `git/ewah/bitmap.c`.
 
-use super::{BITS_IN_EWORD, Eword, EwahBitmap};
+use super::{BITS_IN_EWORD, EwahBitmap, Eword};
 
 fn block(pos: usize) -> usize {
     pos / BITS_IN_EWORD
@@ -36,7 +36,9 @@ impl Bitmap {
     ///
     /// * `words`: how many 64-bit words to reserve.
     pub fn with_capacity(words: usize) -> Self {
-        Bitmap { words: Vec::with_capacity(words) }
+        Bitmap {
+            words: Vec::with_capacity(words),
+        }
     }
 
     /// A bitmap holding `words`, lowest bits first.
@@ -124,7 +126,10 @@ impl Bitmap {
     ///
     /// * `other`: the bits to clear.
     pub fn and_not(&mut self, other: &Bitmap) {
-        self.words.iter_mut().zip(&other.words).for_each(|(w, o)| *w &= !o);
+        self.words
+            .iter_mut()
+            .zip(&other.words)
+            .for_each(|(w, o)| *w &= !o);
     }
 
     /// Set every bit that is set in `other` (`bitmap_or`).
@@ -134,7 +139,10 @@ impl Bitmap {
     /// * `other`: the bits to set.
     pub fn or(&mut self, other: &Bitmap) {
         self.grow(other.words.len());
-        self.words.iter_mut().zip(&other.words).for_each(|(w, o)| *w |= o);
+        self.words
+            .iter_mut()
+            .zip(&other.words)
+            .for_each(|(w, o)| *w |= o);
     }
 
     /// Set every bit that is set in the compressed bitmap `other`
@@ -198,7 +206,10 @@ impl Eq for Bitmap {}
 impl PartialEq<EwahBitmap> for Bitmap {
     fn eq(&self, other: &EwahBitmap) -> bool {
         let compressed = other.words().count();
-        other.words().enumerate().all(|(i, word)| word == self.word(i))
+        other
+            .words()
+            .enumerate()
+            .all(|(i, word)| word == self.word(i))
             && self.words.iter().skip(compressed).all(|&w| w == 0)
     }
 }

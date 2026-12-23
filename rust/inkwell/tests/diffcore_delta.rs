@@ -3,7 +3,7 @@
 mod common;
 
 use common::{Rng, git_dir};
-use inkwell::diffcore_delta::{Changes, SpanCounts, count_changes};
+use inkwell::diff::{Changes, SpanCounts, count_changes};
 use layout_check::{Probe, c_string};
 
 /// Stubs for `die` and the two git functions `diffcore-delta.c` calls, then

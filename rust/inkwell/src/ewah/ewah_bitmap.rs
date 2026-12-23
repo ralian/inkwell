@@ -3,8 +3,8 @@
 use std::iter::{repeat_n, successors};
 
 use super::ewah_rlw::{
-    self, RLW_LARGEST_LITERAL_COUNT, RlwIterator, RLW_LARGEST_RUNNING_COUNT, literal_words, marker, run_bit,
-    running_len,
+    self, RLW_LARGEST_LITERAL_COUNT, RLW_LARGEST_RUNNING_COUNT, RlwIterator, literal_words, marker,
+    run_bit, running_len,
 };
 use super::{BITS_IN_EWORD, Eword};
 
@@ -38,7 +38,11 @@ impl Default for EwahBitmap {
 impl EwahBitmap {
     /// An empty bitmap (`ewah_new`).
     pub fn new() -> Self {
-        EwahBitmap { buffer: vec![0], bit_size: 0, rlw: 0 }
+        EwahBitmap {
+            buffer: vec![0],
+            bit_size: 0,
+            rlw: 0,
+        }
     }
 
     /// Remove every bit, keeping the allocation (`ewah_clear`).
@@ -246,7 +250,9 @@ impl EwahBitmap {
     /// Literal counts that run past the buffer are cut short.
     fn groups(&self) -> impl Iterator<Item = (Eword, &[Eword])> + '_ {
         successors(Some(0usize), |&p| {
-            self.buffer.get(p).map(|&w| p + 1 + literal_words(w) as usize)
+            self.buffer
+                .get(p)
+                .map(|&w| p + 1 + literal_words(w) as usize)
         })
         .take_while(|&p| p < self.buffer.len())
         .map(|p| {
@@ -361,5 +367,9 @@ impl EwahBitmap {
 /// * `bitmaps`: the bitmaps to combine.
 pub fn or_words<'a>(bitmaps: &[&'a EwahBitmap]) -> impl Iterator<Item = Eword> + 'a {
     let mut its: Vec<_> = bitmaps.iter().map(|b| b.words()).collect();
-    std::iter::from_fn(move || its.iter_mut().filter_map(Iterator::next).reduce(|a, b| a | b))
+    std::iter::from_fn(move || {
+        its.iter_mut()
+            .filter_map(Iterator::next)
+            .reduce(|a, b| a | b)
+    })
 }

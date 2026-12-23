@@ -50,7 +50,8 @@ impl EwahBitmap {
     ///
     /// * `out`: the buffer to append to.
     pub fn serialize_into(&self, out: &mut Vec<u8>) -> usize {
-        self.serialize_to(out).expect("writing to a Vec cannot fail")
+        self.serialize_to(out)
+            .expect("writing to a Vec cannot fail")
     }
 
     /// Read a bitmap in its on-disk form from the start of `buf`
@@ -76,7 +77,12 @@ impl EwahBitmap {
         let bit_size = be32(buf)? as usize;
         let count = be32(&buf[4..])? as usize;
         let data = buf.get(8..8 + count * 8)?;
-        let buffer: Vec<Eword> = data.as_chunks::<8>().0.iter().map(|&w| Eword::from_be_bytes(w)).collect();
+        let buffer: Vec<Eword> = data
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|&w| Eword::from_be_bytes(w))
+            .collect();
         let rlw = be32(&buf[8 + count * 8..])? as usize;
 
         let last = successors(Some(0usize), |&p| {
@@ -89,6 +95,13 @@ impl EwahBitmap {
             return None;
         }
 
-        Some((EwahBitmap { buffer, bit_size, rlw }, 12 + count * 8))
+        Some((
+            EwahBitmap {
+                buffer,
+                bit_size,
+                rlw,
+            },
+            12 + count * 8,
+        ))
     }
 }

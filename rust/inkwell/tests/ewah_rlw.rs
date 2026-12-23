@@ -15,7 +15,8 @@ use layout_check::Probe;
 /// 3 `rlw_size`, then the word after 4 `rlw_set_run_bit(v)`,
 /// 5 `rlw_xor_run_bit`, 6 `rlw_set_running_len(v)` and
 /// 7 `rlw_set_literal_words(v)`, as a `long long`.
-const WORD_WRAPPERS: &str = "static long long rw(unsigned long long word, unsigned long long v, int what)
+const WORD_WRAPPERS: &str =
+    "static long long rw(unsigned long long word, unsigned long long v, int what)
 {
 	eword_t w = word;
 
@@ -39,18 +40,27 @@ fn ll(v: u64) -> i128 {
 
 fn words() -> Vec<u64> {
     let mut rng = Rng::new(0x0121);
-    [0, 1, u64::MAX, u64::MAX - 1, marker(true, RLW_LARGEST_RUNNING_COUNT)]
-        .into_iter()
-        .chain((0..64).map(|b| 1u64 << b))
-        .chain((0..200).map(|_| rng.below(usize::MAX) as u64))
-        .collect()
+    [
+        0,
+        1,
+        u64::MAX,
+        u64::MAX - 1,
+        marker(true, RLW_LARGEST_RUNNING_COUNT),
+    ]
+    .into_iter()
+    .chain((0..64).map(|b| 1u64 << b))
+    .chain((0..200).map(|_| rng.below(usize::MAX) as u64))
+    .collect()
 }
 
 #[test]
 fn marker_fields_round_trip() {
     let mut w = marker(true, 7);
     set_literal_words(&mut w, 3);
-    assert_eq!((run_bit(w), running_len(w), literal_words(w), size(w)), (true, 7, 3, 10));
+    assert_eq!(
+        (run_bit(w), running_len(w), literal_words(w), size(w)),
+        (true, 7, 3, 10)
+    );
     set_running_len(&mut w, RLW_LARGEST_RUNNING_COUNT + 2);
     assert_eq!(running_len(w), 1);
     assert_eq!(literal_words(w), 3);
@@ -86,7 +96,10 @@ fn word_helpers_match_c() {
             .constant(&format!("rw({w}ULL, 0, 1)"), ll(running_len(w)))
             .constant(&format!("rw({w}ULL, 0, 2)"), ll(literal_words(w)))
             .constant(&format!("rw({w}ULL, 0, 3)"), ll(size(w)))
-            .constant(&format!("rw({w}ULL, {}, 4)", v & 1), with(|x, v| set_run_bit(x, v & 1 == 1)))
+            .constant(
+                &format!("rw({w}ULL, {}, 4)", v & 1),
+                with(|x, v| set_run_bit(x, v & 1 == 1)),
+            )
             .constant(&format!("rw({w}ULL, 0, 5)"), with(|x, _| xor_run_bit(x)))
             .constant(&format!("rw({w}ULL, {v}ULL, 6)"), with(set_running_len))
             .constant(&format!("rw({w}ULL, {v}ULL, 7)"), with(set_literal_words));
@@ -186,7 +199,10 @@ fn xor_is_bitwise() {
     for a in &all {
         for b in all.iter().step_by(7) {
             let x = a.bitmap.xor(&b.bitmap);
-            assert_eq!(x.words().collect::<Vec<_>>(), xor_words(&a.bitmap, &b.bitmap));
+            assert_eq!(
+                x.words().collect::<Vec<_>>(),
+                xor_words(&a.bitmap, &b.bitmap)
+            );
             assert_eq!(x.bit_size(), a.bitmap.bit_size().max(b.bitmap.bit_size()));
             assert_eq!(x.xor(&b.bitmap).words().collect::<Vec<_>>(), {
                 let mut w: Vec<u64> = a.bitmap.words().collect();
@@ -199,13 +215,28 @@ fn xor_is_bitwise() {
 
 #[test]
 fn iterator_walks_groups() {
-    let b = Script::new("b", vec![Op::Empty(true, 3), Op::Add(5), Op::Add(6), Op::Empty(false, 2)]).bitmap;
+    let b = Script::new(
+        "b",
+        vec![
+            Op::Empty(true, 3),
+            Op::Add(5),
+            Op::Add(6),
+            Op::Empty(false, 2),
+        ],
+    )
+    .bitmap;
     let mut it = RlwIterator::new(&b);
-    assert_eq!((it.running_len(), it.running_bit(), it.literals()), (3, true, &[5, 6][..]));
+    assert_eq!(
+        (it.running_len(), it.running_bit(), it.literals()),
+        (3, true, &[5, 6][..])
+    );
     it.discard_first_words(4);
     assert_eq!((it.running_len(), it.literals()), (0, &[6][..]));
     it.discard_first_words(1);
-    assert_eq!((it.running_len(), it.running_bit(), it.word_size()), (2, false, 2));
+    assert_eq!(
+        (it.running_len(), it.running_bit(), it.word_size()),
+        (2, false, 2)
+    );
     let mut out = EwahBitmap::new();
     assert_eq!(it.discharge(&mut out, 10, true), 2);
     assert_eq!(out.words().collect::<Vec<_>>(), [u64::MAX, u64::MAX]);

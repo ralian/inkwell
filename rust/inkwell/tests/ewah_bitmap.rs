@@ -124,10 +124,18 @@ fn long_runs_split_across_markers() {
     let mut b = EwahBitmap::new();
     assert_eq!(b.add_empty_words(true, n), 2);
     assert_eq!(b.bit_size(), n * BITS_IN_EWORD);
-    let runs: Vec<_> = b.buffer().iter().map(|&w| (run_bit(w), running_len(w), literal_words(w))).collect();
+    let runs: Vec<_> = b
+        .buffer()
+        .iter()
+        .map(|&w| (run_bit(w), running_len(w), literal_words(w)))
+        .collect();
     assert_eq!(
         runs,
-        [(true, RLW_LARGEST_RUNNING_COUNT, 0), (true, RLW_LARGEST_RUNNING_COUNT, 0), (true, 5, 0)]
+        [
+            (true, RLW_LARGEST_RUNNING_COUNT, 0),
+            (true, RLW_LARGEST_RUNNING_COUNT, 0),
+            (true, 5, 0)
+        ]
     );
     assert_eq!(b.rlw_position(), 2);
 }
@@ -141,7 +149,11 @@ fn words_match_the_bits() {
         let from_words: Vec<usize> = words
             .iter()
             .enumerate()
-            .flat_map(|(i, &w)| (0..64).filter(move |k| w >> k & 1 == 1).map(move |k| i * 64 + k))
+            .flat_map(|(i, &w)| {
+                (0..64)
+                    .filter(move |k| w >> k & 1 == 1)
+                    .map(move |k| i * 64 + k)
+            })
             .collect();
         assert_eq!(b.ones().collect::<Vec<_>>(), from_words);
         assert_eq!(words.len(), b.bit_size().div_ceil(64));
@@ -176,7 +188,11 @@ fn scripts() -> Vec<Script> {
         vec![Op::Empty(true, 3), Op::Set(260)],
         vec![Op::Add(u64::MAX), Op::Add(0), Op::Add(5), Op::Add(u64::MAX)],
         vec![Op::Dirty(false, vec![0, u64::MAX, 9]), Op::Set(500)],
-        vec![Op::Dirty(true, vec![0, u64::MAX, 9]), Op::Empty(false, 0), Op::Add(0)],
+        vec![
+            Op::Dirty(true, vec![0, u64::MAX, 9]),
+            Op::Empty(false, 0),
+            Op::Add(0),
+        ],
         vec![Op::Empty(false, 0), Op::Empty(true, 0), Op::Set(1)],
     ];
     fixed
@@ -193,9 +209,22 @@ fn huge_scripts() -> Vec<Script> {
     let max = RLW_LARGEST_RUNNING_COUNT as usize;
     [
         vec![Op::Empty(true, 2 * max + 5)],
-        vec![Op::Empty(false, max), Op::Empty(false, 1), Op::Set(64 * (max + 3))],
-        vec![Op::Set(3), Op::Empty(true, max + 1), Op::Add(1), Op::Empty(true, max - 1)],
-        vec![Op::Empty(true, max - 1), Op::Add(u64::MAX), Op::Add(u64::MAX)],
+        vec![
+            Op::Empty(false, max),
+            Op::Empty(false, 1),
+            Op::Set(64 * (max + 3)),
+        ],
+        vec![
+            Op::Set(3),
+            Op::Empty(true, max + 1),
+            Op::Add(1),
+            Op::Empty(true, max - 1),
+        ],
+        vec![
+            Op::Empty(true, max - 1),
+            Op::Add(u64::MAX),
+            Op::Add(u64::MAX),
+        ],
     ]
     .into_iter()
     .enumerate()
@@ -248,17 +277,34 @@ fn matches_c() {
 
     let mut rng = Rng::new(0x0de5);
     for g in 0..40 {
-        let group: Vec<&Script> = (0..1 + rng.below(5)).map(|_| &scripts[rng.below(scripts.len())]).collect();
+        let group: Vec<&Script> = (0..1 + rng.below(5))
+            .map(|_| &scripts[rng.below(scripts.len())])
+            .collect();
         let names: Vec<&str> = group.iter().map(|s| s.name.as_str()).collect();
-        let lens: Vec<String> = group.iter().map(|s| s.c_args().rsplit(", ").next().unwrap().to_owned()).collect();
+        let lens: Vec<String> = group
+            .iter()
+            .map(|s| s.c_args().rsplit(", ").next().unwrap().to_owned())
+            .collect();
         probe
-            .prelude(&format!("static const unsigned long long *const or{g}_ops[] = {{{}}};", names.join(", ")))
-            .prelude(&format!("static const size_t or{g}_ns[] = {{{}}};", lens.join(", ")));
+            .prelude(&format!(
+                "static const unsigned long long *const or{g}_ops[] = {{{}}};",
+                names.join(", ")
+            ))
+            .prelude(&format!(
+                "static const size_t or{g}_ns[] = {{{}}};",
+                lens.join(", ")
+            ));
         let bitmaps: Vec<&EwahBitmap> = group.iter().map(|s| &s.bitmap).collect();
         let k = group.len();
         probe
-            .constant(&format!("ewor(or{g}_ops, or{g}_ns, {k}, 0)"), fnv(or_words(&bitmaps)))
-            .constant(&format!("ewor(or{g}_ops, or{g}_ns, {k}, 1)"), or_words(&bitmaps).count() as i128);
+            .constant(
+                &format!("ewor(or{g}_ops, or{g}_ns, {k}, 0)"),
+                fnv(or_words(&bitmaps)),
+            )
+            .constant(
+                &format!("ewor(or{g}_ops, or{g}_ns, {k}, 1)"),
+                or_words(&bitmaps).count() as i128,
+            );
     }
 
     probe.run();

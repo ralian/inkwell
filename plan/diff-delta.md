@@ -19,26 +19,26 @@
 Git's `diff-delta.c` creates the deltas stored in packs. It indexes the
 source buffer by a Rabin hash of each 16-byte block, then walks the target
 with a rolling hash and emits copy and insert opcodes. `rust/inkwell`
-produces the same delta bytes for the same inputs, in `inkwell::diff_delta`.
+produces the same delta bytes for the same inputs, in `inkwell::diff`.
 
 `rust/inkwell/tests/diff_delta.rs` compares the size and hash of every delta
 with git's, including with size limits, and checks that each delta rebuilds
-its target. A unit test in `src/diff_delta.rs` compares the Rabin tables with
-git's.
+its target with [`inkwell::diff::patch`]. A unit test in `src/diff/delta.rs`
+compares the Rabin tables with git's.
 
 `delta.h` also declares `patch_delta` and `get_delta_hdr_size`. They belong
-to `patch-delta` and are not part of this component.
+to `patch-delta` (`inkwell::diff::patch`) and are not part of this component.
 
 ## API
 
 | Git | Rust |
 |---|---|
-| `struct delta_index` | `DeltaIndex<'a>`, which borrows the source |
-| `create_delta_index` | `DeltaIndex::new`, `None` for an empty source |
+| `struct delta_index` | `diff::DeltaIndex<'a>`, which borrows the source |
+| `create_delta_index` | `diff::DeltaIndex::new`, `None` for an empty source |
 | `free_delta_index` | `Drop` |
-| `sizeof_delta_index` | `DeltaIndex::mem_size`: the Rust allocations, not git's C layout |
-| `create_delta` | `DeltaIndex::create_delta`, returning `Option<Vec<u8>>` |
-| `diff_delta` | `diff_delta` |
+| `sizeof_delta_index` | `diff::DeltaIndex::mem_size`: the Rust allocations, not git's C layout |
+| `create_delta` | `diff::DeltaIndex::create_delta`, returning `Option<Vec<u8>>` |
+| `diff_delta` | `diff::delta` |
 | `max_delta_size`, 0 for no limit | `max_size: Option<usize>` |
 
 The "the buffer must not be freed or altered" rule in `delta.h` is the

@@ -65,7 +65,8 @@ static long long fnv_result(unsigned long long h)
 /// `build(ops, n, &added)` runs a script (see [`Op::encode`]) on a new C
 /// bitmap and returns it, adding the return values of `ewah_add` and
 /// `ewah_add_empty_words` to `added`.
-pub const C_BUILD: &str = "static struct ewah_bitmap *build(const unsigned long long *ops, size_t n,
+pub const C_BUILD: &str =
+    "static struct ewah_bitmap *build(const unsigned long long *ops, size_t n,
 		unsigned long long *added)
 {
 	struct ewah_bitmap *b = ewah_new();
@@ -144,7 +145,11 @@ impl Op {
             Op::Set(i) => vec![1, *i as u64],
             Op::Add(w) => vec![2, *w],
             Op::Empty(v, n) => vec![3, u64::from(*v), *n as u64],
-            Op::Dirty(negate, words) => [vec![4, u64::from(*negate), words.len() as u64], words.clone()].concat(),
+            Op::Dirty(negate, words) => [
+                vec![4, u64::from(*negate), words.len() as u64],
+                words.clone(),
+            ]
+            .concat(),
         }
     }
 }
@@ -162,19 +167,40 @@ impl Script {
     pub fn new(name: impl Into<String>, ops: Vec<Op>) -> Self {
         let mut bitmap = EwahBitmap::new();
         let added = ops.iter().map(|op| op.apply(&mut bitmap)).sum();
-        Script { name: name.into(), ops, bitmap, added }
+        Script {
+            name: name.into(),
+            ops,
+            bitmap,
+            added,
+        }
     }
 
     /// `static const unsigned long long <name>[] = {...};` for the probe.
     pub fn c_array(&self) -> String {
-        let words: Vec<String> = self.ops.iter().flat_map(Op::encode).map(|w| format!("{w}ULL")).collect();
-        let words = if words.is_empty() { "0".to_owned() } else { words.join(", ") };
-        format!("static const unsigned long long {}[] = {{{words}}};", self.name)
+        let words: Vec<String> = self
+            .ops
+            .iter()
+            .flat_map(Op::encode)
+            .map(|w| format!("{w}ULL"))
+            .collect();
+        let words = if words.is_empty() {
+            "0".to_owned()
+        } else {
+            words.join(", ")
+        };
+        format!(
+            "static const unsigned long long {}[] = {{{words}}};",
+            self.name
+        )
     }
 
     /// The C arguments `ops, n` for this script.
     pub fn c_args(&self) -> String {
-        format!("{}, {}", self.name, self.ops.iter().map(|op| op.encode().len()).sum::<usize>())
+        format!(
+            "{}, {}",
+            self.name,
+            self.ops.iter().map(|op| op.encode().len()).sum::<usize>()
+        )
     }
 }
 
@@ -212,7 +238,10 @@ pub fn random_ops(rng: &mut Rng, len: usize) -> Vec<Op> {
                 6..=7 => vec![Op::Empty(rng.below(2) == 1, rng.below(40))],
                 8 => {
                     let n = rng.below(6);
-                    vec![Op::Dirty(rng.below(2) == 1, (0..n).map(|_| word(rng)).collect())]
+                    vec![Op::Dirty(
+                        rng.below(2) == 1,
+                        (0..n).map(|_| word(rng)).collect(),
+                    )]
                 }
                 _ => {
                     let start = b.bit_size() + rng.below(64);

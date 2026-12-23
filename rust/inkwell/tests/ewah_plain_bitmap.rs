@@ -143,7 +143,13 @@ struct Plain {
 impl Plain {
     fn new(name: String, ops: Vec<(bool, usize)>) -> Self {
         let mut bitmap = Bitmap::new();
-        ops.iter().for_each(|&(set, pos)| if set { bitmap.set(pos) } else { bitmap.unset(pos) });
+        ops.iter().for_each(|&(set, pos)| {
+            if set {
+                bitmap.set(pos)
+            } else {
+                bitmap.unset(pos)
+            }
+        });
         Plain { name, ops, bitmap }
     }
 
@@ -154,8 +160,15 @@ impl Plain {
             .flat_map(|&(set, pos)| [if set { 1 } else { 2 }, pos])
             .map(|w| format!("{w}ULL"))
             .collect();
-        let words = if words.is_empty() { "0".to_owned() } else { words.join(", ") };
-        format!("static const unsigned long long {}[] = {{{words}}};", self.name)
+        let words = if words.is_empty() {
+            "0".to_owned()
+        } else {
+            words.join(", ")
+        };
+        format!(
+            "static const unsigned long long {}[] = {{{words}}};",
+            self.name
+        )
     }
 
     fn c_args(&self) -> String {
@@ -173,19 +186,32 @@ fn trimmed(words: &[u64]) -> i128 {
 /// same bits, one a subset and one a superset, so equality and subset
 /// checks see both answers.
 fn plains(rng: &mut Rng, ewahs: &[Script]) -> Vec<Plain> {
-    let random = (0..60).map(|_| {
-        let n = rng.below(80);
-        let span = [70, 300, 5000][rng.below(3)];
-        (0..n).map(|_| (rng.below(4) != 0, rng.below(span))).collect::<Vec<_>>()
-    }).collect::<Vec<_>>();
+    let random = (0..60)
+        .map(|_| {
+            let n = rng.below(80);
+            let span = [70, 300, 5000][rng.below(3)];
+            (0..n)
+                .map(|_| (rng.below(4) != 0, rng.below(span)))
+                .collect::<Vec<_>>()
+        })
+        .collect::<Vec<_>>();
     let derived = ewahs.iter().flat_map(|s| {
         let ones: Vec<usize> = s.bitmap.ones().collect();
         let same: Vec<_> = ones.iter().map(|&p| (true, p)).collect();
         let subset: Vec<_> = ones.iter().step_by(2).map(|&p| (true, p)).collect();
-        let superset: Vec<_> = same.iter().copied().chain([(true, rng.below(9000))]).collect();
+        let superset: Vec<_> = same
+            .iter()
+            .copied()
+            .chain([(true, rng.below(9000))])
+            .collect();
         [same, subset, superset]
     });
-    let fixed = [vec![], vec![(true, 0)], vec![(true, 64), (false, 64)], vec![(false, 100_000)]];
+    let fixed = [
+        vec![],
+        vec![(true, 0)],
+        vec![(true, 64), (false, 64)],
+        vec![(false, 100_000)],
+    ];
     fixed
         .into_iter()
         .chain(random)
@@ -196,7 +222,11 @@ fn plains(rng: &mut Rng, ewahs: &[Script]) -> Vec<Plain> {
 }
 
 fn ewah_scripts(rng: &mut Rng) -> Vec<Script> {
-    let fixed = vec![vec![], vec![Op::Empty(true, 3)], vec![Op::Set(5), Op::Empty(false, 2), Op::Add(9)]];
+    let fixed = vec![
+        vec![],
+        vec![Op::Empty(true, 3)],
+        vec![Op::Set(5), Op::Empty(false, 2), Op::Add(9)],
+    ];
     fixed
         .into_iter()
         .chain((0..40).map(|_| random_ops(rng, 20)))
@@ -244,7 +274,10 @@ fn conversions_round_trip() {
         let plain = s.bitmap.to_bitmap();
         assert_eq!(plain, s.bitmap);
         assert_eq!(plain.count_ones(), s.bitmap.count_ones());
-        assert_eq!(plain.to_ewah().ones().collect::<Vec<_>>(), s.bitmap.ones().collect::<Vec<_>>());
+        assert_eq!(
+            plain.to_ewah().ones().collect::<Vec<_>>(),
+            s.bitmap.ones().collect::<Vec<_>>()
+        );
     }
     assert_eq!(Bitmap::new().to_ewah().bit_size(), 64);
 }
@@ -299,21 +332,36 @@ fn matches_c() {
             .constant(&format!("bm({args}, 4)"), e.buffer().len() as i128)
             .constant(&format!("bm({args}, 5)"), e.bit_size() as i128)
             .constant(&format!("bm({args}, 6)"), e.rlw_position() as i128);
-        for pos in p.ops.iter().take(5).map(|&(_, pos)| pos).chain([0, 63, 64, 99_999]) {
+        for pos in p
+            .ops
+            .iter()
+            .take(5)
+            .map(|&(_, pos)| pos)
+            .chain([0, 63, 64, 99_999])
+        {
             probe.constant(&format!("bget({args}, {pos})"), i128::from(b.get(pos)));
         }
     }
 
     for _ in 0..500 {
-        let (x, y) = (&plains[rng.below(plains.len())], &plains[rng.below(plains.len())]);
+        let (x, y) = (
+            &plains[rng.below(plains.len())],
+            &plains[rng.below(plains.len())],
+        );
         let args = format!("{}, {}", x.c_args(), y.c_args());
         let mut and_not = x.bitmap.clone();
         and_not.and_not(&y.bitmap);
         let mut or = x.bitmap.clone();
         or.or(&y.bitmap);
         probe
-            .constant(&format!("bpair({args}, 0)"), i128::from(x.bitmap == y.bitmap))
-            .constant(&format!("bpair({args}, 1)"), i128::from(!x.bitmap.is_subset(&y.bitmap)))
+            .constant(
+                &format!("bpair({args}, 0)"),
+                i128::from(x.bitmap == y.bitmap),
+            )
+            .constant(
+                &format!("bpair({args}, 1)"),
+                i128::from(!x.bitmap.is_subset(&y.bitmap)),
+            )
             .constant(&format!("bpair({args}, 2)"), trimmed(and_not.words()))
             .constant(&format!("bpair({args}, 3)"), trimmed(or.words()));
     }
@@ -327,12 +375,18 @@ fn matches_c() {
             let mut or = p.bitmap.clone();
             or.or_ewah(&e.bitmap);
             probe
-                .constant(&format!("ebm({args}, 0)"), fnv(plain.words().iter().copied()))
+                .constant(
+                    &format!("ebm({args}, 0)"),
+                    fnv(plain.words().iter().copied()),
+                )
                 .constant(&format!("ebm({args}, 1)"), plain.words().len() as i128)
                 .constant(&format!("ebm({args}, 2)"), e.bitmap.count_ones() as i128)
                 .constant(&format!("ebm({args}, 3)"), trimmed(or.words()))
                 .constant(&format!("ebm({args}, 4)"), i128::from(p.bitmap == e.bitmap))
-                .constant(&format!("ebm({args}, 5)"), i128::from(e.bitmap.is_subset_of(&p.bitmap)));
+                .constant(
+                    &format!("ebm({args}, 5)"),
+                    i128::from(e.bitmap.is_subset_of(&p.bitmap)),
+                );
         }
     }
 
