@@ -3,7 +3,7 @@
 use std::iter::{repeat_n, successors};
 
 use super::ewah_rlw::{
-    self, RLW_LARGEST_LITERAL_COUNT, RLW_LARGEST_RUNNING_COUNT, literal_words, marker, run_bit,
+    self, RLW_LARGEST_LITERAL_COUNT, RlwIterator, RLW_LARGEST_RUNNING_COUNT, literal_words, marker, run_bit,
     running_len,
 };
 use super::{BITS_IN_EWORD, Eword};
@@ -294,6 +294,58 @@ impl EwahBitmap {
             .fold(self.bit_size as u32, |crc, b| {
                 crc.wrapping_mul(31).wrapping_add(u32::from(b))
             })
+    }
+}
+
+impl EwahBitmap {
+    /// The bitwise XOR of two bitmaps, computed without decompressing them
+    /// (`ewah_xor`). The result covers the longer of the two; past the end of
+    /// the shorter one, the longer one's words are copied.
+    ///
+    /// Git writes the result into a bitmap the caller passes in, always a new
+    /// or cleared one; this returns a new bitmap. The buffer is the same as
+    /// git's, word for word.
+    ///
+    /// # Arguments
+    ///
+    /// * `other`: the bitmap to combine with this one.
+    pub fn xor(&self, other: &EwahBitmap) -> EwahBitmap {
+        let mut out = EwahBitmap::new();
+        let mut i = RlwIterator::new(self);
+        let mut j = RlwIterator::new(other);
+
+        while i.word_size() > 0 && j.word_size() > 0 {
+            while i.running_len() > 0 || j.running_len() > 0 {
+                let (prey, predator) = if i.running_len() < j.running_len() {
+                    (&mut i, &mut j)
+                } else {
+                    (&mut j, &mut i)
+                };
+                let negate = predator.running_bit();
+                let run = predator.running_len();
+                let index = prey.discharge(&mut out, run, negate);
+                out.add_empty_words(negate, run - index);
+                predator.discard_first_words(run);
+            }
+
+            let literals = i.literals().len().min(j.literals().len());
+            if literals > 0 {
+                i.literals()
+                    .iter()
+                    .zip(j.literals())
+                    .take(literals)
+                    .for_each(|(a, b)| {
+                        out.add(a ^ b);
+                    });
+                i.discard_first_words(literals);
+                j.discard_first_words(literals);
+            }
+        }
+
+        let rest = if i.word_size() > 0 { &mut i } else { &mut j };
+        rest.discharge(&mut out, usize::MAX, false);
+        out.bit_size = self.bit_size.max(other.bit_size);
+        out
     }
 }
 

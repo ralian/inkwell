@@ -63,6 +63,31 @@ code for 160 scripts of operations, plus runs too long to decompress.
   so its value differs between little- and big-endian machines. Git only
   prints it in debug output.
 
+## `ewah/ewah_rlw.c` and `ewah_xor`
+
+`inkwell::ewah::ewah_rlw::RlwIterator` walks a bitmap one group at a time
+without decompressing it. Its only user in git is `ewah_xor`, which lives in
+`ewah_bitmap.c` but is ported with it as `EwahBitmap::xor`.
+`rust/inkwell/tests/ewah_rlw.rs` compares 600 XORs of random bitmaps with
+git's, word for word, and discards then discharges random spans with both
+iterators.
+
+| Git | Rust |
+|---|---|
+| `struct rlw_iterator` | `RlwIterator<'a>`, borrowing the bitmap |
+| `rlwit_init` | `RlwIterator::new` |
+| `rlwit_word_size` | `RlwIterator::word_size` |
+| `rlwit_literal_words` | not kept: it only locates the literals, which `RlwIterator::literals` returns as a slice |
+| `rlwit_discard_first_words` | `RlwIterator::discard_first_words` |
+| `rlwit_discharge` | `RlwIterator::discharge` |
+| `it->rlw.running_len`, `running_bit`, `literal_words` | `running_len()`, `running_bit()`, `literals().len()` |
+| `it->rlw.literal_word_offset` | dropped: always 0 in git |
+| `ewah_xor(a, b, out)` | `a.xor(&b)`, returning a new bitmap; git's callers always pass a new or cleared one |
+
+An iterator over an empty buffer starts with an empty group. Git leaves
+its fields uninitialised in that case; it cannot happen for bitmaps git
+builds.
+
 ### Not tested
 
 A single marker holds up to 2³¹ − 1 literal words. Reaching that limit

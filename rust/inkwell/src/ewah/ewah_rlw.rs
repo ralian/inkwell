@@ -11,8 +11,11 @@
 //!
 //! A group stands for `running length` words of the run bit, then the
 //! literal words stored after the marker, verbatim.
+//!
+//! [`RlwIterator`], from `git/ewah/ewah_rlw.c`, walks a bitmap a group at a
+//! time without decompressing it. [`EwahBitmap::xor`] is built on it.
 
-use super::Eword;
+use super::{EwahBitmap, Eword};
 
 /// `RLW_RUNNING_BITS`: bits used by the running length.
 pub const RLW_RUNNING_BITS: u32 = Eword::BITS / 2;
@@ -118,4 +121,128 @@ pub fn set_literal_words(word: &mut Eword, count: Eword) {
 /// * `word`: a marker word.
 pub fn size(word: Eword) -> Eword {
     running_len(word) + literal_words(word)
+}
+
+/// `struct rlw_iterator`: walks an [`EwahBitmap`] in compressed form, one
+/// group at a time, while words are consumed from its front
+/// (`rlwit_init`, `rlwit_discard_first_words`, `rlwit_discharge`).
+///
+/// The current group is described by [`running_len`](Self::running_len)
+/// words of [`running_bit`](Self::running_bit), then
+/// [`literals`](Self::literals). Consuming words shortens it; once it is
+/// used up the iterator moves to the next group.
+#[derive(Clone, Debug)]
+pub struct RlwIterator<'a> {
+    buffer: &'a [Eword],
+    pointer: usize,
+    literal_word_start: usize,
+    literal_words: usize,
+    running_len: usize,
+    running_bit: bool,
+}
+
+impl<'a> RlwIterator<'a> {
+    /// An iterator at the first group of `bitmap` (`rlwit_init`).
+    ///
+    /// # Arguments
+    ///
+    /// * `bitmap`: the bitmap to walk.
+    pub fn new(bitmap: &'a EwahBitmap) -> Self {
+        let mut it = RlwIterator {
+            buffer: &bitmap.buffer,
+            pointer: 0,
+            literal_word_start: 0,
+            literal_words: 0,
+            running_len: 0,
+            running_bit: false,
+        };
+        it.next_word();
+        it.literal_word_start = it.pointer - it.literal_words;
+        it
+    }
+
+    fn next_word(&mut self) -> Option<()> {
+        let word = *self.buffer.get(self.pointer)?;
+        self.literal_words = literal_words(word) as usize;
+        self.running_len = running_len(word) as usize;
+        self.running_bit = run_bit(word);
+        self.pointer += self.literal_words + 1;
+        Some(())
+    }
+
+    /// The words left in the current group: its running length plus its
+    /// literal words (`rlwit_word_size`). 0 once the bitmap is used up.
+    pub fn word_size(&self) -> usize {
+        self.running_len + self.literal_words
+    }
+
+    /// The run words left in the current group.
+    pub fn running_len(&self) -> usize {
+        self.running_len
+    }
+
+    /// The value of every bit in the current group's run.
+    pub fn running_bit(&self) -> bool {
+        self.running_bit
+    }
+
+    /// The literal words left in the current group.
+    pub fn literals(&self) -> &'a [Eword] {
+        &self.buffer[self.literal_word_start..self.literal_word_start + self.literal_words]
+    }
+
+    /// Consume `x` words from the front: run words first, then literals,
+    /// moving on to later groups as needed (`rlwit_discard_first_words`).
+    /// Stops early at the end of the bitmap.
+    ///
+    /// # Arguments
+    ///
+    /// * `x`: the number of decompressed words to consume.
+    pub fn discard_first_words(&mut self, mut x: usize) {
+        while x > 0 {
+            if self.running_len > x {
+                self.running_len -= x;
+                return;
+            }
+            x -= self.running_len;
+            self.running_len = 0;
+
+            let discard = x.min(self.literal_words);
+            self.literal_word_start += discard;
+            self.literal_words -= discard;
+            x -= discard;
+
+            if x > 0 || self.word_size() == 0 {
+                if self.next_word().is_none() {
+                    break;
+                }
+                self.literal_word_start = self.pointer - self.literal_words;
+            }
+        }
+    }
+
+    /// Move up to `max` words from the front of this iterator to the end of
+    /// `out`, complementing them if `negate` is set (`rlwit_discharge`).
+    /// Runs stay compressed. Returns the number of words moved, which is
+    /// less than `max` only if the bitmap ran out.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`: the bitmap to append to.
+    /// * `max`: the most words to move.
+    /// * `negate`: append the complement of each word.
+    pub fn discharge(&mut self, out: &mut EwahBitmap, max: usize, negate: bool) -> usize {
+        let mut index = 0;
+        while index < max && self.word_size() > 0 {
+            let pl = self.running_len.min(max - index);
+            out.add_empty_words(self.running_bit ^ negate, pl);
+            index += pl;
+
+            let pd = self.literal_words.min(max - index);
+            out.add_dirty_words(&self.literals()[..pd], negate);
+            self.discard_first_words(pd + pl);
+            index += pd;
+        }
+        index
+    }
 }

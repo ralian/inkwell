@@ -10,7 +10,7 @@
 //! | C file | Rust |
 //! |---|---|
 //! | `ewah/ewah_bitmap.c` | [`EwahBitmap`]: the compressed bitmap |
-//! | `ewah/ewok_rlw.h` | [`ewah_rlw`]: reading and writing marker words |
+//! | `ewah/ewok_rlw.h`, `ewah/ewah_rlw.c` | [`ewah_rlw`]: marker words, and [`ewah_rlw::RlwIterator`], which walks a bitmap a group at a time |
 //!
 //! `plan/ewah.md` maps every C function to its Rust replacement.
 
