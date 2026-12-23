@@ -9,11 +9,12 @@ use std::ops::{Index, IndexMut};
 
 use crate::ctype::is_space;
 
+use super::histogram::do_histogram_diff;
 use super::patience::do_patience_diff;
 use super::prepare::prepare_env;
 use super::utils::{blankline, bogosqrt};
 use super::{
-    Change, DIFF_ALGORITHM_MASK, Env, File, HISTOGRAM_DIFF, INDENT_HEURISTIC, NEED_MINIMAL,
+    Change, DIFF_ALGORITHM_MASK, Env, Error, File, HISTOGRAM_DIFF, INDENT_HEURISTIC, NEED_MINIMAL,
     PATIENCE_DIFF, Params, diff_alg,
 };
 
@@ -365,17 +366,18 @@ fn classic_diff(env: &mut Env, need_min: bool) {
 /// * `data2`: the new file.
 /// * `params`: how to diff.
 ///
-/// # Panics
+/// # Errors
 ///
-/// Histogram diff is not ported yet.
-pub fn do_diff<'a>(data1: &'a [u8], data2: &'a [u8], params: &Params) -> Env<'a> {
+/// Only histogram diff fails; see
+/// [`do_histogram_diff`].
+pub fn do_diff<'a>(data1: &'a [u8], data2: &'a [u8], params: &Params) -> Result<Env<'a>, Error> {
     let mut env = prepare_env(data1, data2, params.flags);
     match diff_alg(params.flags) {
         PATIENCE_DIFF => do_patience_diff(params, &mut env),
-        HISTOGRAM_DIFF => unimplemented!("histogram diff"),
+        HISTOGRAM_DIFF => do_histogram_diff(params, &mut env)?,
         _ => classic_diff(&mut env, params.flags & NEED_MINIMAL != 0),
     }
-    env
+    Ok(env)
 }
 
 /// Re-diff `count1` lines of `xdf1` from line `line1` against `count2`
@@ -385,7 +387,8 @@ pub fn do_diff<'a>(data1: &'a [u8], data2: &'a [u8], params: &Params) -> Env<'a>
 /// # Arguments
 ///
 /// * `xdf1`, `xdf2`: the files, as the old and the new one.
-/// * `params`: how to diff the ranges.
+/// * `params`: how to diff the ranges, with no algorithm flag, so that
+///   the diff is Myers' and cannot fail.
 /// * `line1`, `count1`: the range of `xdf1`.
 /// * `line2`, `count2`: the range of `xdf2`.
 pub(crate) fn fall_back_diff(
@@ -405,7 +408,9 @@ pub(crate) fn fall_back_diff(
     };
     let (s1, e1) = range(xdf1, line1, count1);
     let (s2, e2) = range(xdf2, line2, count2);
-    let env = do_diff(&xdf1.data[s1..e1], &xdf2.data[s2..e2], params);
+    debug_assert_eq!(diff_alg(params.flags), 0);
+    let mut env = prepare_env(&xdf1.data[s1..e1], &xdf2.data[s2..e2], params.flags);
+    classic_diff(&mut env, false);
     xdf1.changed_lines_mut()[line1 - 1..][..count1].copy_from_slice(env.file1.changed_lines());
     xdf2.changed_lines_mut()[line2 - 1..][..count2].copy_from_slice(env.file2.changed_lines());
 }

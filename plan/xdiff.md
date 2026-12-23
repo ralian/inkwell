@@ -13,6 +13,7 @@ by file, one submodule per C file:
 | `xprepare.c`, `xprepare.h` | `xdiff::prepare` | splitting and classifying lines, trimming |
 | `xdiffi.c`, `xdiffi.h` | `xdiff::diffi` | Myers' diff, sliding changes, the edit script |
 | `xpatience.c` | `xdiff::patience` | patience diff |
+| `xhistogram.c` | `xdiff::histogram` | histogram diff |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -156,7 +157,7 @@ of `xdl_change_compact` taken, counted once with temporary prints.
 | `regex_t **ignore_regex` | `&[LineFilter]`, `&dyn Fn(&[u8]) -> bool` on the whole line |
 | `xdchange_t` list | `Vec<xdiff::Change>`, first to last |
 | `xdl_free_script` | `Drop` |
-| `xdl_do_diff` | `diffi::do_diff`, returning the `Env` |
+| `xdl_do_diff` | `diffi::do_diff`, returning `Result<Env, Error>` |
 | `xdl_recs_cmp`, `xdl_split`, `xdalgoenv_t`, `kvdf`, `kvdb` | private `Myers` |
 | `xdl_change_compact` | `diffi::change_compact` |
 | `struct xdlgroup`, `group_*` | private `Group` and its methods |
@@ -167,8 +168,8 @@ of `xdl_change_compact` taken, counted once with temporary prints.
 | `xdl_fall_back_diff` (`xutils.c`) | `diffi::fall_back_diff` (crate-private) |
 
 `xdl_diff` and `xdl_call_hunk_func` need `xdl_get_hunk` and
-`xdl_emit_diff` from `xemit.c`, so they come with that port. Until the
-histogram port lands, `do_diff` panics on that algorithm.
+`xdl_emit_diff` from `xemit.c`, so they come with that port. `do_diff` returns
+`Result<Env, xdiff::Error>`: histogram diff can fail (see below).
 `change_compact` already does the histogram re-diff, which is a Myers diff.
 
 Kept from git:
@@ -235,3 +236,48 @@ Where Rust differs from git:
   has. So the result is the same.
 - The sequence comes back as a `Vec` of `(line1, line2)` pairs instead of
   a list relinked through `next`.
+
+## `xhistogram`
+
+`rust/inkwell/tests/xdiff_histogram.rs` compares the changed lines after
+`xdl_do_diff` with `XDF_HISTOGRAM_DIFF`, and again after both
+`xdl_change_compact` passes, which re-diff merged groups. It runs 4 052
+pairs: `file_pair` and `unique_pair` with whitespace and indent flags, and
+pairs whose lines all occur more than 64 times, which fall back to Myers'
+diff. Two more pairs pin git's failure (below): 64 colliding lines diff,
+65 make both git and the port fail.
+
+| Git | Rust |
+|---|---|
+| `xdl_do_histogram_diff` | `histogram::do_histogram_diff`, called by `do_diff` |
+| `struct histindex` | private `Index` |
+| `struct record` (`chastore_t`) | private `Rec` in a `Vec`, linked by index |
+| `records`, `line_map`, `next_ptrs` | `Index::buckets`, `line_map`, `next_ptrs` |
+| `struct region` | private `Region` |
+| `scanA`, `try_lcs`, `find_lcs`, `histogram_diff` | `Index::scan_a`, `Index::try_lcs`, `find_lcs`, `histogram_diff` |
+| `fall_back_to_classic_diff` | `fall_back_diff` with the algorithm flags cleared |
+| return -1 | `Err(xdiff::Error::HistogramChain)` or `Err(Error::TooManyLines)` |
+
+Kept from git:
+
+- **Histogram diff fails when a bucket of its table chains 64 different
+  lines.** `scanA` returns -1, so `xdl_do_diff` and `xdl_diff` fail, and
+  git reports that it cannot generate the diff. The table has
+  `1 << hashbits(count1)` buckets and puts class `v` in bucket
+  `(v + (v >> bits)) & mask` (`XDL_HASHLONG`). Classes are numbered across
+  both files, so a short range late in a long file can collide. For
+  example, 65 lines with classes `128k + 64 - k` after 8 193 distinct
+  lines all fall in bucket 64. The port keeps git's buckets and chains so
+  that it fails exactly when git does, as `Error::HistogramChain`.
+- Lines count from 1, with 0 meaning none in `next_ptrs` and in an empty
+  `Region`, as in git.
+- A range whose common runs all count more than 64 goes to Myers' diff.
+  So does a range in which every common line is that frequent.
+- The second half is handled by looping (git's `goto redo`), and the first
+  half by recursion.
+
+Where Rust differs from git:
+
+- `fall_back_diff` no longer goes through `do_diff`: its flags never
+  select an algorithm, so it prepares the ranges and runs Myers' diff
+  itself and cannot fail.

@@ -3,7 +3,7 @@
 mod common;
 
 use common::Rng;
-use common::xdiff::{assert_same, build, file_pair, hex, pool_line, run, unhex};
+use common::xdiff::{assert_same, build, file_pair, hex, run, unhex, unique_pair};
 use inkwell::xdiff::diffi::do_diff;
 use inkwell::xdiff::{IGNORE_WHITESPACE, IGNORE_WHITESPACE_CHANGE, PATIENCE_DIFF, Params};
 
@@ -45,40 +45,6 @@ int main(void)
 }
 "#;
 
-/// Two files of numbered lines that each occur once, moved about,
-/// dropped, added and sometimes repeated, among lines from a pool.
-fn unique_pair(rng: &mut Rng, n: usize) -> (Vec<u8>, Vec<u8>) {
-    let mut ids: Vec<usize> = (0..n).collect();
-    let mut a = Vec::new();
-    for &id in &ids {
-        a.push(format!("u{id}\n").into_bytes());
-        for _ in 0..rng.below(3) {
-            a.push(pool_line(rng, 4));
-        }
-    }
-    for _ in 0..rng.below(n / 3 + 1) {
-        let i = rng.below(n.max(1));
-        let j = (i + rng.below(8)).min(n.saturating_sub(1));
-        ids.swap(i.min(n.saturating_sub(1)), j);
-    }
-    let mut b = Vec::new();
-    for &id in &ids {
-        match rng.below(10) {
-            0 => {}
-            1 => b.push(format!("u{}\n", n + rng.below(n + 1)).into_bytes()),
-            2 => {
-                b.push(format!("u{id}\n").into_bytes());
-                b.push(format!("u{}\n", rng.below(n + 1)).into_bytes());
-            }
-            _ => b.push(format!("u{id}\n").into_bytes()),
-        }
-        for _ in 0..rng.below(3) {
-            b.push(pool_line(rng, 4));
-        }
-    }
-    (a.concat(), b.concat())
-}
-
 #[test]
 fn matches_git() {
     const ANCHORS: &[&[u8]] = &[b"u1", b"u7\n", b"u", b"", b"u3\nu4", b"foo", b"\t"];
@@ -119,7 +85,7 @@ fn matches_git() {
                 anchors: &anchors,
                 ..Params::default()
             };
-            let env = do_diff(&a, &b, &params);
+            let env = do_diff(&a, &b, &params).unwrap();
             let bits = |c: &[bool]| {
                 c.iter()
                     .map(|&b| if b { '1' } else { '0' })

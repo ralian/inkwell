@@ -116,7 +116,7 @@ fn rust_case(case: &str) -> String {
     };
     let (a, b) = (unhex(t[3]), unhex(t[4]));
     let mut out = String::new();
-    let mut env = do_diff(&a, &b, &params);
+    let mut env = do_diff(&a, &b, &params).unwrap();
     put_changed(&mut out, &env);
     let Env { file1, file2 } = &mut env;
     change_compact(file1, file2, compact_flags);

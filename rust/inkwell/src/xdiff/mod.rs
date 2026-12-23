@@ -2,15 +2,39 @@
 //! Libenzi, as changed by git).
 //!
 //! The submodules follow git's files: [`utils`] is `xutils.c`,
-//! [`prepare`] is `xprepare.c`, [`diffi`] is `xdiffi.c` and [`patience`]
-//! is `xpatience.c`. The types from
+//! [`prepare`] is `xprepare.c`, [`diffi`] is `xdiffi.c`, [`patience`] is
+//! `xpatience.c` and [`histogram`] is `xhistogram.c`. The types from
 //! `xtypes.h` are here. `plan/xdiff.md` lists the correspondence and what
 //! replaces git's allocation helpers.
 
 pub mod diffi;
+pub mod histogram;
 pub mod patience;
 pub mod prepare;
 pub mod utils;
+
+/// Why a diff failed, where git's functions return -1 for something other
+/// than a failed allocation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// Histogram diff found more than 64 different lines in one bucket of
+    /// its hash table, and gave up (git's `scanA`).
+    HistogramChain,
+    /// A file has `u32::MAX` lines or more, more than histogram diff
+    /// counts.
+    TooManyLines,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Error::HistogramChain => "histogram diff: too many different lines in one hash bucket",
+            Error::TooManyLines => "histogram diff: too many lines",
+        })
+    }
+}
+
+impl std::error::Error for Error {}
 
 /// A test for lines to ignore, such as a compiled `--ignore-matching-lines`
 /// regular expression. It gets the whole line, newline included.
