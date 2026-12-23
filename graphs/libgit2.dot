@@ -41,7 +41,6 @@ digraph "libgit2" {
     "src/libgit2/diff_stats" [label="diff_stats"];
     "src/libgit2/diff_tform" [label="diff_tform"];
     "src/libgit2/diff_xdiff" [label="diff_xdiff"];
-    "src/libgit2/email" [label="email"];
     "src/libgit2/fetch" [label="fetch"];
     "src/libgit2/fetchhead" [label="fetchhead"];
     "src/libgit2/filter" [label="filter"];
@@ -376,7 +375,6 @@ digraph "libgit2" {
   "src/libgit2/diff" -> "src/libgit2/buf";
   "src/libgit2/diff" -> "src/libgit2/commit";
   "src/libgit2/diff" -> "src/libgit2/diff_generate";
-  "src/libgit2/diff" -> "src/libgit2/email";
   "src/libgit2/diff" -> "src/libgit2/index";
   "src/libgit2/diff" -> "src/libgit2/iterator";
   "src/libgit2/diff" -> "src/libgit2/odb";
@@ -433,11 +431,6 @@ digraph "libgit2" {
   "src/libgit2/diff_xdiff" -> "src/libgit2/diff_driver";
   "src/libgit2/diff_xdiff" -> "src/libgit2/patch_generate";
   "src/libgit2/diff_xdiff" -> "src/util/utf8";
-  "src/libgit2/email" -> "src/libgit2/buf";
-  "src/libgit2/email" -> "src/libgit2/diff_generate";
-  "src/libgit2/email" -> "src/libgit2/diff_stats";
-  "src/libgit2/email" -> "src/libgit2/patch";
-  "src/libgit2/email" -> "src/util/date";
   "src/libgit2/fetch" -> "src/libgit2/oid";
   "src/libgit2/fetch" -> "src/libgit2/pack";
   "src/libgit2/fetch" -> "src/libgit2/refs";

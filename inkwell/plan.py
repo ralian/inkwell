@@ -88,6 +88,9 @@ omitted from the conversion lists.
   `Documentation/`, `tools/`, `compiler-tricks/`. `compat/` is the platform
   layer under everything; it needs a Rust equivalent (mostly the standard
   library) before level 0.
+- Email tooling is out of scope and excluded: git `mailinfo` and libgit2
+  `src/libgit2/email`. Git `base85` (binary-patch encoding) is excluded
+  with them.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,

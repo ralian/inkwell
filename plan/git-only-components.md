@@ -1,6 +1,6 @@
 # Git plan components with no libgit2 counterpart
 
-Git’s plan has 292 components and libgit2’s has 187. The two trees use
+Git’s plan has 275 components and libgit2’s has 165. The two trees use
 different names for the same work (`read-cache` vs `index`, `fetch-pack`
 vs `fetch`, `revision` vs `revwalk`), so this list is grouped by
 subsystem. Both plans already leave out the command-line programs.
@@ -84,7 +84,6 @@ rerere.
   `bisect`
 - Search: `grep`, `kwset`
 - Archives: `archive`, `archive-tar`, `archive-zip`
-- Mailbox parsing: `mailinfo`
 - Replace refs: `replace-object` (libgit2 has grafts)
 
 ## Signing, hooks, and tracing

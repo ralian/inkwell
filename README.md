@@ -11,7 +11,8 @@ The `git/` and `libgit2/` source trees are expected in the repository root
 are translation units (`foo.c` + `foo.h`) and whose edges are direct
 `#include` dependencies, clustered by directory. The git graph leaves out
 the command-line interface (`builtin/` and the standalone programs), and the
-libgit2 graph leaves out its `src/cli/` command-line tool.
+libgit2 graph leaves out its `src/cli/` command-line tool. Email tooling
+(`mailinfo`, libgit2 `email`) and git `base85` are also left out.
 
 Smart HTTP and the same-layer web stack (HTTP clients and servers, TLS,
 HTTP authentication, dumb-HTTP walkers) live in `graphs/webserver.dot`.
@@ -32,9 +33,11 @@ uv run inkwell-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuz
     --exclude http-push --exclude http-walker --exclude imap-send \
     --exclude remote-curl --exclude scalar --exclude shell \
     --exclude walker --exclude credential \
+    --exclude base85 --exclude mailinfo \
     --name git -o graphs/git.dot
 
 uv run inkwell-tu-graph libgit2 --src src --exclude src/cli \
+    --exclude src/libgit2/email \
     --exclude src/libgit2/transports/http \
     --exclude src/libgit2/transports/httpclient \
     --exclude src/libgit2/transports/httpparser \

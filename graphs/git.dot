@@ -15,7 +15,6 @@ digraph "git" {
     "archive-tar" [label="archive-tar"];
     "archive-zip" [label="archive-zip"];
     "attr" [label="attr"];
-    "base85" [label="base85"];
     "bisect" [label="bisect"];
     "blame" [label="blame"];
     "blob" [label="blob"];
@@ -98,7 +97,6 @@ digraph "git" {
     "log-tree" [label="log-tree"];
     "loose" [label="loose"];
     "ls-refs" [label="ls-refs"];
-    "mailinfo" [label="mailinfo"];
     "mailmap" [label="mailmap"];
     "match-trees" [label="match-trees"];
     "mem-pool" [label="mem-pool"];
@@ -375,7 +373,6 @@ digraph "git" {
   "alloc" -> "tag";
   "alloc" -> "tree";
   "apply" -> "abspath";
-  "apply" -> "base85";
   "apply" -> "config";
   "apply" -> "date";
   "apply" -> "diff";
@@ -808,7 +805,6 @@ digraph "git" {
   "diagnose" -> "strvec";
   "diagnose" -> "write-or-die";
   "diff" -> "abspath";
-  "diff" -> "base85";
   "diff" -> "color";
   "diff" -> "config";
   "diff" -> "convert";
@@ -1286,12 +1282,6 @@ digraph "git" {
   "ls-refs" -> "repository";
   "ls-refs" -> "string-list";
   "ls-refs" -> "strvec";
-  "mailinfo" -> "config";
-  "mailinfo" -> "environment";
-  "mailinfo" -> "gettext";
-  "mailinfo" -> "hex-ll";
-  "mailinfo" -> "strbuf";
-  "mailinfo" -> "utf8";
   "mailmap" -> "config";
   "mailmap" -> "environment";
   "mailmap" -> "object-name";

@@ -42,6 +42,9 @@ omitted from the conversion lists.
   `Documentation/`, `tools/`, `compiler-tricks/`. `compat/` is the platform
   layer under everything; it needs a Rust equivalent (mostly the standard
   library) before level 0.
+- Email tooling is out of scope and excluded: git `mailinfo` and libgit2
+  `src/libgit2/email`. Git `base85` (binary-patch encoding) is excluded
+  with them.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
@@ -124,14 +127,14 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Git
 
-277 components, 2523 dependencies, 9 levels, 3 cycle groups (largest: 174 components). Paths are relative to `git/`.
+275 components, 2515 dependencies, 9 levels, 3 cycle groups (largest: 174 components). Paths are relative to `git/`.
 
 | Level | Components |
 |---|---|
-| 0 | 28 |
+| 0 | 27 |
 | 1 | 1 |
 | 2 | 174 |
-| 3 | 56 |
+| 3 | 55 |
 | 4 | 10 |
 | 5 | 4 |
 | 6 | 2 |
@@ -140,7 +143,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ### Git level 0
 
-`base85`, `block-sha1/sha1`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hex-ll`, `kwset`, `levenshtein`, `linear-assignment`, `patch-delta`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
+`block-sha1/sha1`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hex-ll`, `kwset`, `levenshtein`, `linear-assignment`, `patch-delta`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
 
 ### Git level 1
 
@@ -327,7 +330,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ### Git level 3
 
-`archive`, `blame`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ewah/ewah_io`, `ls-refs`, `mailinfo`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `parse-options-cb`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `rebase`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `server-info`, `sh-i18n--envsubst`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-socket`, `upload-pack`, `usage`
+`archive`, `blame`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ewah/ewah_io`, `ls-refs`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `parse-options-cb`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `rebase`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `server-info`, `sh-i18n--envsubst`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-socket`, `upload-pack`, `usage`
 
 **Cycle of 2 components**, suggested order (1 temporary call into C):
 
@@ -362,15 +365,15 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## libgit2
 
-166 components, 793 dependencies, 8 levels, 4 cycle groups (largest: 74 components). Paths are relative to `libgit2/`.
+165 components, 787 dependencies, 8 levels, 4 cycle groups (largest: 72 components). Paths are relative to `libgit2/`.
 
 | Level | Components |
 |---|---|
 | 0 | 23 |
 | 1 | 8 |
 | 2 | 7 |
-| 3 | 74 |
-| 4 | 41 |
+| 3 | 72 |
+| 4 | 42 |
 | 5 | 10 |
 | 6 | 2 |
 | 7 | 1 |
@@ -396,7 +399,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ### libgit2 level 3
 
-**Cycle of 74 components**, suggested order (71 temporary calls into C):
+**Cycle of 72 components**, suggested order (71 temporary calls into C):
 
 1. `src/util/str` (calls C: `src/util/posix`)
 2. `src/util/win32/w32_buffer`
@@ -422,19 +425,19 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 22. `src/libgit2/mwindow`
 23. `src/libgit2/refs` (calls C: `src/libgit2/refdb`, `src/libgit2/reflog`, `src/libgit2/repository`)
 24. `src/libgit2/annotated_commit` (calls C: `src/libgit2/cache`)
-25. `src/libgit2/patch` (calls C: `src/libgit2/diff`)
-26. `src/libgit2/blob` (calls C: `src/libgit2/filter`, `src/libgit2/odb`, `src/libgit2/repository`)
-27. `src/libgit2/commit` (calls C: `src/libgit2/object`, `src/libgit2/odb`, `src/libgit2/repository`, `src/libgit2/tree`)
-28. `src/libgit2/filter` (calls C: `src/libgit2/attr_file`, `src/libgit2/repository`)
-29. `src/libgit2/odb` (calls C: `src/libgit2/cache`, `src/libgit2/commit_graph`, `src/libgit2/repository`)
-30. `src/libgit2/tag` (calls C: `src/libgit2/repository`)
-31. `src/libgit2/commit_list` (calls C: `src/libgit2/revwalk`)
-32. `src/libgit2/tree` (calls C: `src/libgit2/index`, `src/libgit2/repository`, `src/libgit2/tree-cache`)
-33. `src/libgit2/tree-cache`
-34. `src/libgit2/object` (calls C: `src/libgit2/repository`)
-35. `src/libgit2/indexer`
-36. `src/libgit2/iterator` (calls C: `src/libgit2/ignore`, `src/libgit2/index`)
-37. `src/libgit2/diff` (calls C: `src/libgit2/diff_generate`, `src/libgit2/email`, `src/libgit2/index`, `src/libgit2/repository`)
+25. `src/libgit2/blob` (calls C: `src/libgit2/filter`, `src/libgit2/odb`, `src/libgit2/repository`)
+26. `src/libgit2/commit` (calls C: `src/libgit2/object`, `src/libgit2/odb`, `src/libgit2/repository`, `src/libgit2/tree`)
+27. `src/libgit2/filter` (calls C: `src/libgit2/attr_file`, `src/libgit2/repository`)
+28. `src/libgit2/odb` (calls C: `src/libgit2/cache`, `src/libgit2/commit_graph`, `src/libgit2/repository`)
+29. `src/libgit2/tag` (calls C: `src/libgit2/repository`)
+30. `src/libgit2/commit_list` (calls C: `src/libgit2/revwalk`)
+31. `src/libgit2/tree` (calls C: `src/libgit2/index`, `src/libgit2/repository`, `src/libgit2/tree-cache`)
+32. `src/libgit2/tree-cache`
+33. `src/libgit2/object` (calls C: `src/libgit2/repository`)
+34. `src/libgit2/indexer`
+35. `src/libgit2/iterator` (calls C: `src/libgit2/ignore`, `src/libgit2/index`)
+36. `src/libgit2/diff` (calls C: `src/libgit2/diff_generate`, `src/libgit2/index`, `src/libgit2/patch`, `src/libgit2/repository`)
+37. `src/libgit2/patch`
 38. `src/libgit2/transports/smart` (calls C: `src/libgit2/push`)
 39. `src/util/win32/dir` (calls C: `src/util/win32/w32_util`)
 40. `src/util/win32/path_w32`
@@ -445,37 +448,35 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 45. `src/libgit2/pathspec` (calls C: `src/libgit2/repository`)
 46. `src/libgit2/revwalk` (calls C: `src/libgit2/merge`)
 47. `src/libgit2/pack-objects`
-48. `src/libgit2/diff_generate` (calls C: `src/libgit2/patch_generate`, `src/libgit2/submodule`)
-49. `src/libgit2/diff_file`
-50. `src/libgit2/diff_tform`
-51. `src/libgit2/diff_xdiff` (calls C: `src/libgit2/patch_generate`)
+48. `src/libgit2/diff_file` (calls C: `src/libgit2/diff_generate`)
+49. `src/libgit2/diff_xdiff` (calls C: `src/libgit2/patch_generate`)
+50. `src/libgit2/diff_generate` (calls C: `src/libgit2/patch_generate`, `src/libgit2/submodule`)
+51. `src/libgit2/diff_tform`
 52. `src/libgit2/patch_generate`
-53. `src/libgit2/diff_stats`
-54. `src/libgit2/email`
-55. `src/libgit2/refdb` (calls C: `src/libgit2/reflog`, `src/libgit2/repository`)
-56. `src/libgit2/worktree` (calls C: `src/libgit2/repository`)
-57. `src/libgit2/branch` (calls C: `src/libgit2/remote`)
-58. `src/libgit2/repository` (calls C: `src/libgit2/attrcache`, `src/libgit2/cache`, `src/libgit2/merge`, `src/libgit2/remote`, `src/libgit2/submodule`)
-59. `src/libgit2/cache`
-60. `src/libgit2/commit_graph`
-61. `src/libgit2/fetchhead`
-62. `src/libgit2/reflog`
-63. `src/libgit2/transaction`
-64. `src/libgit2/attrcache` (calls C: `src/libgit2/ignore`)
-65. `src/libgit2/ignore`
-66. `src/libgit2/attr`
-67. `src/libgit2/checkout`
-68. `src/libgit2/clone` (calls C: `src/libgit2/remote`)
-69. `src/libgit2/submodule`
-70. `src/libgit2/fetch` (calls C: `src/libgit2/remote`)
-71. `src/libgit2/merge` (calls C: `src/libgit2/merge_driver`)
-72. `src/libgit2/merge_driver`
-73. `src/libgit2/push` (calls C: `src/libgit2/remote`)
-74. `src/libgit2/remote`
+53. `src/libgit2/refdb` (calls C: `src/libgit2/reflog`, `src/libgit2/repository`)
+54. `src/libgit2/worktree` (calls C: `src/libgit2/repository`)
+55. `src/libgit2/branch` (calls C: `src/libgit2/remote`)
+56. `src/libgit2/repository` (calls C: `src/libgit2/attrcache`, `src/libgit2/cache`, `src/libgit2/merge`, `src/libgit2/remote`, `src/libgit2/submodule`)
+57. `src/libgit2/cache`
+58. `src/libgit2/commit_graph`
+59. `src/libgit2/fetchhead`
+60. `src/libgit2/reflog`
+61. `src/libgit2/transaction`
+62. `src/libgit2/attrcache` (calls C: `src/libgit2/ignore`)
+63. `src/libgit2/ignore`
+64. `src/libgit2/attr`
+65. `src/libgit2/checkout`
+66. `src/libgit2/clone` (calls C: `src/libgit2/remote`)
+67. `src/libgit2/submodule`
+68. `src/libgit2/fetch` (calls C: `src/libgit2/remote`)
+69. `src/libgit2/merge` (calls C: `src/libgit2/merge_driver`)
+70. `src/libgit2/merge_driver`
+71. `src/libgit2/push` (calls C: `src/libgit2/remote`)
+72. `src/libgit2/remote`
 
 ### libgit2 level 4
 
-`src/libgit2/bundle`, `src/libgit2/cherrypick`, `src/libgit2/config_cache`, `src/libgit2/config_list`, `src/libgit2/config_parse`, `src/libgit2/crlf`, `src/libgit2/describe`, `src/libgit2/diff_print`, `src/libgit2/graph`, `src/libgit2/hashsig`, `src/libgit2/ident`, `src/libgit2/mailmap`, `src/libgit2/merge_file`, `src/libgit2/midx`, `src/libgit2/notes`, `src/libgit2/object_api`, `src/libgit2/odb_loose`, `src/libgit2/odb_mempack`, `src/libgit2/reader`, `src/libgit2/rebase`, `src/libgit2/refdb_reftable`, `src/libgit2/reset`, `src/libgit2/revert`, `src/libgit2/revparse`, `src/libgit2/stash`, `src/libgit2/status`, `src/libgit2/streams/socket`, `src/libgit2/trace`, `src/libgit2/transports/local`, `src/libgit2/transports/smart_pkt`, `src/libgit2/transports/smart_protocol`, `src/libgit2/transports/ssh_exec`, `src/util/errors`, `src/util/sortedcache`, `src/util/unix/process`, `src/util/win32/posix_w32`, `src/util/win32/process`
+`src/libgit2/bundle`, `src/libgit2/cherrypick`, `src/libgit2/config_cache`, `src/libgit2/config_list`, `src/libgit2/config_parse`, `src/libgit2/crlf`, `src/libgit2/describe`, `src/libgit2/diff_print`, `src/libgit2/diff_stats`, `src/libgit2/graph`, `src/libgit2/hashsig`, `src/libgit2/ident`, `src/libgit2/mailmap`, `src/libgit2/merge_file`, `src/libgit2/midx`, `src/libgit2/notes`, `src/libgit2/object_api`, `src/libgit2/odb_loose`, `src/libgit2/odb_mempack`, `src/libgit2/reader`, `src/libgit2/rebase`, `src/libgit2/refdb_reftable`, `src/libgit2/reset`, `src/libgit2/revert`, `src/libgit2/revparse`, `src/libgit2/stash`, `src/libgit2/status`, `src/libgit2/streams/socket`, `src/libgit2/trace`, `src/libgit2/transports/local`, `src/libgit2/transports/smart_pkt`, `src/libgit2/transports/smart_protocol`, `src/libgit2/transports/ssh_exec`, `src/util/errors`, `src/util/sortedcache`, `src/util/unix/process`, `src/util/win32/posix_w32`, `src/util/win32/process`
 
 **Cycle of 2 components**, suggested order (1 temporary call into C):
 
