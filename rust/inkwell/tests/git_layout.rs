@@ -23,11 +23,6 @@ fn layouts_match_c() {
     layout!(p, ObjectId = "struct object_id" { hash, algo });
     layout!(p, MpBlock = "struct mp_block" { next_block, next_free, end, space });
     layout!(p, MemPool = "struct mem_pool" { mp_block, block_alloc, pool_alloc });
-    layout!(p, EwahBitmap = "struct ewah_bitmap" { buffer, buffer_size, alloc_size, bit_size, rlw });
-    layout!(p, EwahIterator = "struct ewah_iterator" {
-        buffer, buffer_size, pointer, compressed, literals, rl, lw, b
-    });
-    layout!(p, EwahOrIterator = "struct ewah_or_iterator" { its, nr });
     layout!(p, Bitmap = "struct bitmap" { words, word_alloc });
     layout!(p, Tr2Tbuf = "struct tr2_tbuf" { buf });
 

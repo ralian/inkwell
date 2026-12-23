@@ -175,7 +175,7 @@ DATA_STRUCTURES: list[tuple[str, str, str, str | None, str]] = [
         "ewah/ewah_bitmap",
         "struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`)",
         "inkwell::ewah",
-        "also covers `ewah/bitmap` and `ewah/ewah_rlw`",
+        "functions ported for `ewah_bitmap`; see `plan/ewah.md`. `struct bitmap` is still `#[repr(C)]`",
     ),
     ("Git", "trace2/tr2_tbuf", "struct tr2_tbuf", "inkwell::tr2_tbuf", ""),
     (

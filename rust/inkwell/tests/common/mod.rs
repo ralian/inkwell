@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+pub mod ewah;
+
 use std::path::PathBuf;
 
 /// The git sources, checked out next to `rust/`.

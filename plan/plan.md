@@ -118,7 +118,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `hash` | 3 (cycle) | struct object_id | `inkwell::hash` |  |
 | Git | `strbuf` | 1 (cycle) | struct strbuf | `inkwell::collections` | buffer is `Vec<u8>`; APIs stay |
 | Git | `mem-pool` | 0 | struct mem_pool, mp_block | `inkwell::mem_pool` |  |
-| Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `inkwell::ewah` | also covers `ewah/bitmap` and `ewah/ewah_rlw` |
+| Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `inkwell::ewah` | functions ported for `ewah_bitmap`; see `plan/ewah.md`. `struct bitmap` is still `#[repr(C)]` |
 | Git | `trace2/tr2_tbuf` | 0 | struct tr2_tbuf | `inkwell::tr2_tbuf` |  |
 | Git | `commit-slab.h` | header | define_commit_slab() | not yet | header only; becomes a `Vec` indexed by commit index |
 | libgit2 | `src/libgit2/oid` | 3 (cycle) | git_oid | `inkwell::oid` | struct is in `include/git2/oid.h` |

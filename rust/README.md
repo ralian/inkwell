@@ -46,9 +46,9 @@ C headers by `tests/git_layout.rs` and `tests/libgit2_layout.rs`.
 - Constants that go with the structs (`GIT_MAX_RAWSZ`, `GIT_OID_MAX_SIZE`,
   and so on) are ported alongside them.
 
-**git:** `struct object_id` (`hash`), `mem_pool` and `mp_block`, the EWAH
-bitmaps (`ewah_bitmap`, `ewah_iterator`, `ewah_or_iterator`, `bitmap`),
-and `tr2_tbuf`.
+**git:** `struct object_id` (`hash`), `mem_pool` and `mp_block`, the plain
+EWAH `bitmap`, and `tr2_tbuf`. `ewah_bitmap` and its iterators are ported
+as owned Rust types in `inkwell::ewah` (see `plan/ewah.md`).
 
 **libgit2:** `git_oid`, `git_str_text_stats` and `git_str_bom_t`,
 `git_pool` and `struct git_pool_page`, and `git_bitvec`.
