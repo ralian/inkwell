@@ -113,6 +113,18 @@ log = RefLog("A <a@example.com> 1700000000 +0000", "branch: Created from HEAD")
 repo.update_refs([RefUpdate("refs/heads/topic", head.oid, log=log)])
 ```
 
+`Repository` also resolves the names of objects that `git rev-parse` knows, and
+shortens IDs and refs. `inkwell.object_name` has the options and exceptions
+(`plan/object-name.md`). Names such as `@{upstream}` depend on the
+configuration, which is passed as `config`:
+
+```python
+config = [("branch.main.remote", "."), ("branch.main.merge", "refs/heads/dev")]
+repo = Repository(".git", ".", HashAlgo.SHA1, config=config)
+found = repo.resolve_name("HEAD:README.md")
+print(repo.abbreviate(found.oid), oct(found.mode), repo.upstream("main"))
+```
+
 Run the Python tests, which need `git` on the `PATH`, with:
 
 ```sh

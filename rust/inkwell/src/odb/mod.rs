@@ -9,6 +9,7 @@
 mod files;
 mod loose;
 mod pack;
+mod prefix;
 
 use std::fmt::Display;
 use std::io;
@@ -17,6 +18,8 @@ use crate::hash::{HashAlgo, HashCtx, ObjectId};
 use crate::zlib::{Flush, Inflater, Status};
 
 pub use files::FileStore;
+pub use prefix::OidPrefix;
+pub(crate) use prefix::common_digits;
 
 /// An object's type and contents.
 type Object = (ObjectType, Vec<u8>);
@@ -147,6 +150,25 @@ pub trait ObjectStore {
 
     /// `odb_write_object`: store `data` and return its ID.
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId>;
+
+    /// `odb_for_each_object_ext` with a prefix: the IDs of all stored
+    /// objects that start with `prefix`, sorted and without duplicates.
+    ///
+    /// * `prefix`: the first digits, or none for all objects.
+    async fn find_prefix(&self, prefix: &OidPrefix) -> io::Result<Vec<ObjectId>>;
+
+    /// `odb_read_object_info`: the type of `oid`, or `None` if it is not
+    /// stored. Unless a store does better, this reads the whole object.
+    async fn object_type(&self, oid: &ObjectId) -> io::Result<Option<ObjectType>> {
+        Ok(self.read_object(oid).await?.map(|(kind, _)| kind))
+    }
+
+    /// `odb_count_objects` with `ODB_COUNT_OBJECTS_APPROXIMATE`: about how
+    /// many objects there are, to choose the length of short IDs.
+    async fn approximate_count(&self) -> io::Result<usize> {
+        let all = OidPrefix::all(self.hash_algo());
+        Ok(self.find_prefix(&all).await?.len())
+    }
 
     /// `repo_has_promisor_remote`: whether objects may be missing because
     /// this is a partial clone.

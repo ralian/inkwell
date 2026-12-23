@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use super::{Object, ObjectType, corrupt, inflate_exact};
+use super::{Object, ObjectType, OidPrefix, corrupt, inflate_exact};
 use crate::diff::patch;
 use crate::hash::{HashAlgo, ObjectId};
 use crate::map::{Access, Map, Sharing};
@@ -111,6 +111,12 @@ impl Index {
 
     /// `bsearch_pack`: the position of an object.
     fn find(&self, oid: &ObjectId) -> Option<usize> {
+        self.search(oid)?.ok()
+    }
+
+    /// The position of an object, or as `Err` where it would be. `None` if
+    /// the fan-out table is damaged.
+    fn search(&self, oid: &ObjectId) -> Option<Result<usize, usize>> {
         let raw = oid.as_bytes();
         let first = usize::from(raw[0]);
         let count_to = |byte: usize| be32(&self.map, self.fanout + byte * 4).map(|n| n as usize);
@@ -124,10 +130,10 @@ impl Index {
             match self.name(middle).cmp(raw) {
                 std::cmp::Ordering::Less => low = middle + 1,
                 std::cmp::Ordering::Greater => high = middle,
-                std::cmp::Ordering::Equal => return Some(middle),
+                std::cmp::Ordering::Equal => return Some(Ok(middle)),
             }
         }
-        None
+        Some(Err(low))
     }
 
     /// `nth_packed_object_offset`: where an object is in the pack. `None`
@@ -204,6 +210,38 @@ impl Pack {
 
     pub(super) fn contains(&self, oid: &ObjectId) -> bool {
         self.index.find(oid).is_some()
+    }
+
+    pub(super) fn count(&self) -> usize {
+        self.index.count
+    }
+
+    /// `for_each_prefixed_object_in_pack`: the objects that start with
+    /// `prefix`.
+    pub(super) fn with_prefix(&self, prefix: &OidPrefix) -> impl Iterator<Item = ObjectId> {
+        let index = &self.index;
+        let start = index.search(prefix.first());
+        let start = start.map_or(index.count, |found| found.unwrap_or_else(|at| at));
+        (start..index.count)
+            .map(|n| index.name(n))
+            .take_while(|raw| prefix.matches_raw(raw))
+            .filter_map(|raw| ObjectId::from_raw(index.algo, raw))
+    }
+
+    /// The type of an object, or `None` if it is not in this pack. The
+    /// object is not inflated.
+    pub(super) fn object_type(&self, oid: &ObjectId) -> io::Result<Option<ObjectType>> {
+        let Some(n) = self.index.find(oid) else {
+            return Ok(None);
+        };
+        let mut offset = self.offset(n)?;
+        for _ in 0..=self.index.count {
+            match self.entry(offset)?.kind {
+                EntryKind::Object(kind) => return Ok(Some(kind)),
+                EntryKind::Delta { base } => offset = base,
+            }
+        }
+        Err(corrupt("the delta chain is a loop"))
     }
 
     /// Read an object, or `None` if it is not in this pack.

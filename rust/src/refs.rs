@@ -123,7 +123,7 @@ impl LogRefs {
 
 /// Bytes that are usually UTF-8, as a `str`. Others are escaped as in
 /// Python's file names (`surrogateescape`), and survive the way back.
-pub struct Text(Vec<u8>);
+pub struct Text(pub Vec<u8>);
 
 impl<'py> FromPyObject<'_, 'py> for Text {
     type Error = PyErr;
@@ -227,7 +227,7 @@ impl From<RefUpdate> for refs::RefUpdate {
     }
 }
 
-fn to_py_err(error: refs::RefError) -> PyErr {
+pub fn to_py_err(error: refs::RefError) -> PyErr {
     use refs::RefError as E;
 
     let message = error.to_string();

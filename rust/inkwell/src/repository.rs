@@ -6,12 +6,13 @@
 //! [`crate::lockfile`] need to stage files and write trees without running
 //! `git`, and it moves branches to new commits. `plan/repository.md` lists its limits.
 
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::hash::{HashAlgo, ObjectId};
 use crate::lockfile::LockRepository;
-use crate::odb::{FileStore, ObjectStore, ObjectType, hash_object};
+use crate::odb::{FileStore, ObjectStore, ObjectType, OidPrefix, hash_object};
 use crate::read_cache::{IndexConfig, IndexFileOptions, IndexRepository, worktree_path};
 use crate::refs::{
     Change, FileRefOptions, FileRefStore, RefError, RefList, RefStore, RefUpdate, RefValue,
@@ -226,6 +227,20 @@ impl<O, R> Repository<O, R> {
         &self.git_dir
     }
 
+    /// `is_repository_shallow`: the commits whose parents were left out by a
+    /// shallow clone, from the file `shallow`.
+    #[maybe_async::maybe_async]
+    pub(crate) async fn shallow(&self, algo: HashAlgo) -> io::Result<HashSet<ObjectId>> {
+        let text = match fs::read(&self.git_dir.join("shallow")).await {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(HashSet::new()),
+            result => result?,
+        };
+        let lines = text.split(|&byte| byte == b'\n');
+        let whole = lines.filter(|line| line.len() == algo.hexsz());
+        let prefixes = whole.filter_map(|line| OidPrefix::parse(algo, line));
+        Ok(prefixes.map(|prefix| *prefix.first()).collect())
+    }
+
     /// Fail if an attributes file could change how `name` is stored.
     #[maybe_async::maybe_async]
     async fn check_no_attributes(&self, name: &[u8]) -> io::Result<()> {
@@ -276,6 +291,18 @@ impl<O: ObjectStore, R: RefStore> ObjectStore for Repository<O, R> {
 
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {
         self.objects.write_object(kind, data).await
+    }
+
+    async fn find_prefix(&self, prefix: &OidPrefix) -> io::Result<Vec<ObjectId>> {
+        self.objects.find_prefix(prefix).await
+    }
+
+    async fn object_type(&self, oid: &ObjectId) -> io::Result<Option<ObjectType>> {
+        self.objects.object_type(oid).await
+    }
+
+    async fn approximate_count(&self) -> io::Result<usize> {
+        self.objects.approximate_count().await
     }
 
     fn has_promisor_remote(&self) -> bool {

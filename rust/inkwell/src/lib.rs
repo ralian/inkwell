@@ -7,7 +7,7 @@
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 //!
 //! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`odb`], [`read_cache`],
-//! [`cache_tree`], [`refs`] and [`repository`] is blocking with the `sync` feature (the default) and
+//! [`cache_tree`], [`refs`], [`repository`], [`commit_reach`] and [`object_name`] is blocking with the `sync` feature (the default) and
 //! async on tokio with `async` (and `default-features = false`). If both are
 //! on, `sync` wins.
 
@@ -17,8 +17,10 @@ compile_error!("enable the `sync` or the `async` feature of inkwell-vcs");
 pub mod bitvec;
 pub mod cache_tree;
 pub mod collections;
+pub mod commit_reach;
 pub mod csum_file;
 pub mod ctype;
+pub mod date;
 pub mod diff;
 pub mod ewah;
 pub mod git_str;
@@ -28,6 +30,8 @@ pub mod linear_assignment;
 pub mod lockfile;
 pub mod map;
 pub mod mem_pool;
+pub mod object;
+pub mod object_name;
 pub mod odb;
 pub mod oid;
 pub mod parse;
@@ -39,6 +43,7 @@ pub mod statinfo;
 pub mod string_list;
 pub mod tempfile;
 pub mod tr2_tbuf;
+pub mod tracking;
 pub mod varint;
 pub mod verify_path;
 pub mod wildmatch;

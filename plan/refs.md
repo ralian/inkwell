@@ -80,6 +80,10 @@ about it, and file system errors are `OSError`.
 | Refused update of a ref in a new directory | the empty directory can stay | removed |
 | Rewriting `packed-refs` | the header always says `fully-peeled` | the header keeps saying what the old one did |
 
+Short names (`repo_dwim_ref`, `refs_shorten_unambiguous_ref`) are in
+`object_name`, because `@{u}` and the like need more than refs; see
+`plan/object-name.md`.
+
 ## Not ported
 
 - **Checking objects.** Git refuses a new value that does not exist, and one
@@ -90,8 +94,8 @@ about it, and file system errors are `OSError`.
 - Packing refs. `packed-refs` is only rewritten to delete refs from it.
 - Renaming and copying refs, expiring and deleting reflogs, creating a store
   on disk, and checking it (`fsck`).
-- Short names (`repo_dwim_ref`), which belong with `object-name`; peeling tags
-  that `packed-refs` has no record of; hidden refs and namespaces.
+- Peeling tags that `packed-refs` has no record of; hidden refs and namespaces.
+  `Names::peel` peels any object.
 - `core.ignoreCase`: on file systems that ignore case, names that differ only
   in case are not told apart.
 - `core.preferSymlinkRefs`: symbolic links are read, but not written.

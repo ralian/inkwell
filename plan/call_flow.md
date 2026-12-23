@@ -29,26 +29,26 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-No command works from end to end, because names and pathspecs are not ported. What works is the part of each command between them:
+No command works from end to end, because pathspecs, formatting and printing are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
 | `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
 | `git commit` | reading and refreshing the index, writing its trees, (Rust); storing a commit the caller has formatted, moving the branch with its reflog | formatting the commit, `ident`, hooks, the summary |
-| `git switch` | reading, refreshing and writing the index, reading the objects | names, `tree-walk`, `unpack-trees`, writing files (`entry`) |
+| `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, checkout |
-| `git cat-file` | type and contents of an object by full ID, loose or packed | other names, printing trees, sizes without reading, replaced objects |
+| `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
 | `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
-| `git ls-tree` | the tree's raw contents by ID | names, a public `tree-walk`, pathspecs, printing |
+| `git ls-tree` | the tree's raw contents by any name; its entries (Rust) | recursion, pathspecs, printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
-| `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist | matching patterns, peeling tags that are not packed, printing |
-| `git update-ref` | updates to full IDs, deletions, old values, reflogs, checking the new object | other names for objects, `prepare`, hooks |
+| `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist, peeling tags, short IDs | matching patterns, printing |
+| `git update-ref` | updates to objects by any name, deletions, old values, reflogs, checking the new object | `prepare`, hooks |
 
 Rows marked (Rust) have no Python binding yet. The rest also work in Python
 through `inkwell.odb`, `inkwell.refs` and `inkwell.repository`.
 
-So these workflows are possible, with git or the caller supplying the names:
+So these workflows are possible:
 
 1. **Store and read objects.** A blob, tree, commit and tag written through
    `FileObjectStore` pass `git fsck --strict`, can be checked out by git, and
@@ -61,13 +61,15 @@ So these workflows are possible, with git or the caller supplying the names:
    write the trees itself (`tests/test_repository.py`).
 4. **Manage refs.** Create, move, delete and list branches and tags, and read
    reflogs, in Rust or Python.
+5. **Find objects by name.** Resolve what `git rev-parse` resolves to a single
+   object, find merge bases and upstream branches, and shorten IDs and names
+   of refs, in Rust or Python (`plan/object-name.md`).
 
 What unblocks the most, in order:
 
-- **`object-name`** turns branch names and abbreviated IDs into objects, for
-  every command that takes a revision.
-- **`tree-walk`, `tree` and `commit`** parse and format objects. They finish
-  `ls-tree` and `cat-file`, and `unpack-trees` needs them.
+- **`tree-walk`, `tree` and `commit`**: parsing is done (`object`). Walking
+  several trees at once and formatting commits remain. They finish `ls-tree`,
+  `cat-file` and `commit`, and `unpack-trees` needs them.
 - **`attr` and `convert`** (line endings, then filters; `plan/convert.md`) make
   `add` and `hash-object` safe in any repository, with Git LFS too.
 
@@ -139,7 +141,7 @@ current branch to it.
 
 ```text
 cmd_commit                                      [bin] builtin/commit.c
-├─ repo_get_oid("HEAD")                         object-name.c → refs.c
+├─ repo_get_oid("HEAD")                         object-name.c → refs.c       ported
 │  └─ refs_resolve_ref_unsafe                   refs.c → refs/files-backend.c, refs/packed-backend.c  ported
 ├─ lookup_commit_or_die, repo_parse_commit      commit.c, object.c
 │  └─ odb_read_object                           odb.c → odb/source-loose.c or packfile.c  ported
@@ -199,7 +201,7 @@ tree and index to match, then point `HEAD` at the branch.
 ```text
 cmd_switch → checkout_main                      [bin] builtin/checkout.c
 ├─ parse_branchname_arg                         [bin]
-│  └─ repo_get_oid_mb                           object-name.c → refs.c
+│  └─ repo_get_oid_mb                           object-name.c → refs.c       ported
 ├─ setup_new_branch_info_and_source_tree
 │  ├─ lookup_commit_reference_gently            commit.c
 │  └─ repo_parse_tree_indirect                  tree.c → odb.c               (as in git commit)
@@ -337,19 +339,19 @@ that say "`odb_read_object`" go through the same tree.
 
 ```text
 cmd_cat_file → cat_one_file                     [bin] builtin/cat-file.c
-├─ get_oid_with_context                         object-name.c
-│  └─ get_oid_with_context_1
-│     ├─ "<rev>:<path>" → get_tree_entry        tree-walk.c                  (walks trees by path)
-│     └─ get_oid_1
-│        ├─ peel_onion  ("^{tree}", "^{}")      object-name.c → object.c, tag.c
-│        ├─ get_parent / get_nth_ancestor  ("^", "~")   commit.c
-│        └─ get_oid_basic
+├─ get_oid_with_context                         object-name.c                ported
+│  └─ get_oid_with_context_1                                                 ported
+│     ├─ "<rev>:<path>" → get_tree_entry        tree-walk.c                  ported (walks trees by path)
+│     └─ get_oid_1                                                           ported
+│        ├─ peel_onion  ("^{tree}", "^{}")      object-name.c → object.c, tag.c  ported
+│        ├─ get_parent / get_nth_ancestor  ("^", "~")   commit.c             ported
+│        └─ get_oid_basic                                                    ported
 │           ├─ get_oid_hex  (full hex)          hex.c → hex-ll.c             ported
-│           ├─ repo_dwim_ref  (ref_rev_parse_rules)  refs.c                  (as in git show-ref)
-│           └─ get_short_oid  (abbreviated hex) object-name.c
-│              └─ find_short_object_filename, find_short_packed_object
-│                 └─ bsearch_pack / midx lookup packfile.c, midx.c
-├─ odb_read_object_info  (-t, -s, and to pick a printer)   odb.c             partly (reads the whole object)
+│           ├─ repo_dwim_ref  (ref_rev_parse_rules)  refs.c                  ported
+│           └─ get_short_oid  (abbreviated hex) object-name.c                ported
+│              └─ find_short_object_filename, find_short_packed_object       ported
+│                 └─ bsearch_pack / midx lookup packfile.c, midx.c           ported (no midx)
+├─ odb_read_object_info  (-t, -s, and to pick a printer)   odb.c             partly (`object_type`; sizes need the whole object)
 └─ odb_read_object                              odb.c                        ported
    └─ odb_read_object_info_extended                                          ported
       ├─ lookup_replace_object                  replace-object.c             (refs/replace/*)
@@ -469,18 +471,18 @@ Resolve a tree, walk its entries, and print the ones that match.
 
 ```text
 cmd_ls_tree                                     [bin] builtin/ls-tree.c
-├─ repo_get_oid_with_flags                      object-name.c                (as in git cat-file)
+├─ repo_get_oid_with_flags                      object-name.c                ported (as in git cat-file)
 ├─ parse_pathspec                               pathspec.c
 ├─ repo_parse_tree_indirect                     tree.c
 │  └─ parse_object → peel commit to its tree    object.c → odb.c             (cat-file read path)
 │     └─ check_object_signature                 object-file.c, hash.c        partly (rehash and compare)
 └─ read_tree → read_tree_at  (recursive with -r)      tree.c
    ├─ repo_parse_tree → odb_read_object         tree.c → odb.c               partly (the read, not the parse)
-   ├─ init_tree_desc → decode_tree_entry        tree-walk.c                  partly (private to cache_tree)
+   ├─ init_tree_desc → decode_tree_entry        tree-walk.c                  ported (`object::parse_tree`)
    ├─ tree_entry  (next entry)                  tree-walk.c
    ├─ tree_entry_interesting  (pathspec match)  tree-walk.c → dir.c, wildmatch.c   wildmatch ported
    └─ show_tree_default / _long / _name_only / _fmt    [bin]
-      ├─ repo_find_unique_abbrev                object-name.c                (--abbrev)
+      ├─ repo_find_unique_abbrev                object-name.c                ported (--abbrev)
       ├─ odb_read_object_info  (-l: blob size)  odb.c
       └─ write_name_quoted_relative / quote_c_style    quote.c
 ```
@@ -543,7 +545,7 @@ cmd_show_ref → cmd_show_ref__patterns           [bin] builtin/show-ref.c
 │     ├─ pattern match on the refname tail      [bin]
 │     └─ show_one
 │        ├─ odb_has_object  (skip refs to missing objects)    odb.c          ported
-│        ├─ repo_find_unique_abbrev  (--abbrev) object-name.c
+│        ├─ repo_find_unique_abbrev  (--abbrev) object-name.c                ported
 │        └─ --dereference: reference_get_peeled_oid           refs.c
 │           ├─ peeled value from packed-refs, if recorded     refs/packed-backend.c  ported
 │           └─ else peel_object → parse_object, deref_tag     object.c, tag.c  (cat-file read path)
@@ -567,7 +569,7 @@ the ref write path; `git commit` reaches the same transaction through
 
 ```text
 cmd_update_ref                                  [bin] builtin/update-ref.c
-├─ repo_get_oid_with_flags(new), (old)          object-name.c                (as in git cat-file)
+├─ repo_get_oid_with_flags(new), (old)          object-name.c                ported (as in git cat-file)
 ├─ -d → refs_delete_ref                         refs.c                       ported (transaction with a delete update)
 ├─ --stdin → update_refs_stdin                  [bin]                        partly (one call per transaction)
 │  └─ parse_cmd_update / _create / _delete / _verify / _symref-* (per line)

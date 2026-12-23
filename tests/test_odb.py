@@ -34,6 +34,11 @@ class MemoryStore(ObjectStore):
     def read_object(self, oid):
         return self.objects.get(oid)
 
+    def find_prefix(self, prefix):
+        return sorted(
+            (oid for oid in self.objects if str(oid).startswith(prefix)), key=bytes
+        )
+
     def write_object(self, kind, data):
         oid = hash_object(self.algo, kind, data)
         self.objects[oid] = (kind, data)

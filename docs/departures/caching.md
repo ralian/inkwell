@@ -1,7 +1,8 @@
 # Caching: owned values, one table per walk
 
-Status: **decided, not implemented.** It applies from the first component that
-parses commits, trees or tags.
+Status: **implemented** for merge bases, the first walk that was ported: parsed
+values are in `rust/inkwell/src/object.rs`, the table in `commit_reach.rs`. It
+applies to every component that parses commits, trees or tags.
 
 Git keeps every object it has parsed in one table per repository and marks
 them there while it walks history. `inkwell` does not port that table:
@@ -44,7 +45,7 @@ libgit2 has the same split: `git_commit` holds its own data, and each
 
 ## Design
 
-Names and fields are a sketch, to be settled when the code is written.
+Fields are added when an algorithm needs them.
 
 ### Parsed values
 
@@ -52,12 +53,14 @@ Names and fields are a sketch, to be settled when the code is written.
 pub struct Commit {
     pub tree: ObjectId,
     pub parents: Vec<ObjectId>,
-    // author, committer, encoding, other headers, message
+    pub author: Vec<u8>,
+    pub committer: Vec<u8>,
+    pub message: Vec<u8>,
 }
 ```
 
-- `Commit`, `Tree` and `Tag` are parsed from the bytes that `read_object`
-  returns. They refer to other objects by ID, never by pointer.
+- `Commit`, `Tag` and the entries of a tree are parsed from the bytes that
+  `read_object` returns. Only `TreeEntry` borrows its name from them. They refer to other objects by ID, never by pointer.
 - They hold what is stored in the object. Grafts and shallow boundaries, which
   git applies while parsing, are applied by the walk.
 - They have no marks and do not change, so they can be sent between threads
@@ -67,9 +70,11 @@ pub struct Commit {
 
 ```rust
 /// A commit's position in one table. Meaningless in any other table.
-pub struct CommitIndex(u32);
+pub struct CommitIndex(usize);
 
-pub struct CommitTable<M> {
+pub struct CommitTable<'a, M> {
+    /// The commits whose parents are left out.
+    shallow: &'a HashSet<ObjectId>,
     positions: HashMap<ObjectId, CommitIndex>,
     nodes: Vec<Node<M>>,
 }
@@ -83,15 +88,14 @@ struct Node<M> {
 
 struct Links {
     parents: Vec<CommitIndex>,
-    tree: ObjectId,
-    date: i64,
+    date: u64,
 }
 ```
 
 - **Looking up an ID** adds a node without reading the commit, as
   `lookup_commit` does. Reading it fills `links` and adds its parents.
-- **A node does not hold a `Commit`.** Walking needs only parents, tree and
-  date, which can also come from a commit-graph file without reading the
+- **A node does not hold a `Commit`.** Walking needs only parents and
+  date (and the tree, once a walk lists objects), which can also come from a commit-graph file without reading the
   object. Messages are read again when they are shown.
 - **`M` belongs to the algorithm.** Finding merge bases needs its five marks
   (`PARENT1`, `PARENT2`, `STALE`, `RESULT`, `ENQUEUED`) and no others.

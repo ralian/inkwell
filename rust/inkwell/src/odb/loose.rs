@@ -4,8 +4,8 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use super::{Object, ObjectType, corrupt, inflate_exact, object_header};
-use crate::hash::ObjectId;
+use super::{Object, ObjectType, OidPrefix, corrupt, inflate_exact, object_header};
+use crate::hash::{HashAlgo, ObjectId};
 use crate::tempfile::{SharedRepository, TempFile, fs};
 use crate::zlib::{Deflater, Flush, Format, Inflater, Status};
 
@@ -29,6 +29,52 @@ pub(super) async fn exists(objects_dir: &Path, oid: &ObjectId) -> io::Result<boo
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(e),
     }
+}
+
+/// `for_each_file_in_obj_subdir`: the IDs of the files in one of the 256
+/// directories.
+#[maybe_async::maybe_async]
+async fn in_shard(objects_dir: &Path, algo: HashAlgo, shard: u8) -> io::Result<Vec<ObjectId>> {
+    let shard = format!("{shard:02x}");
+    let names = match fs::file_names(&objects_dir.join(&shard)).await {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        result => result?,
+    };
+    let oids = names.iter().filter_map(|name| {
+        let hex = format!("{shard}{}", name.to_str()?);
+        let prefix = OidPrefix::parse(algo, hex.as_bytes())?;
+        (prefix.len() == algo.hexsz()).then_some(*prefix.first())
+    });
+    Ok(oids.collect())
+}
+
+/// The objects that start with `prefix`, in any order.
+#[maybe_async::maybe_async]
+pub(super) async fn with_prefix(
+    objects_dir: &Path,
+    algo: HashAlgo,
+    prefix: &OidPrefix,
+) -> io::Result<Vec<ObjectId>> {
+    let first = prefix.first().as_bytes()[0];
+    let shards = match prefix.len() {
+        0 => 0..=0xff,
+        1 => first..=first | 0x0f,
+        _ => first..=first,
+    };
+    let mut found = Vec::new();
+    for shard in shards {
+        found.extend(in_shard(objects_dir, algo, shard).await?);
+    }
+    found.retain(|oid| prefix.matches(oid));
+    Ok(found)
+}
+
+/// `odb_source_loose_count_objects`, approximately: look at one directory
+/// and assume that the others are like it.
+#[maybe_async::maybe_async]
+pub(super) async fn approximate_count(objects_dir: &Path, algo: HashAlgo) -> io::Result<usize> {
+    const SHARDS: usize = 256;
+    Ok(in_shard(objects_dir, algo, 0x17).await?.len() * SHARDS)
 }
 
 /// Read an object, or `None` if it has no file.

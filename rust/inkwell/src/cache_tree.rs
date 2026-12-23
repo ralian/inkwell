@@ -20,6 +20,7 @@ use std::path::Path;
 
 use crate::hash::{HashAlgo, ObjectId};
 use crate::lockfile::{LockFile, LockOptions};
+use crate::object::{TreeEntry, parse_tree};
 use crate::odb::{ObjectStore, ObjectType, hash_object};
 use crate::read_cache::{
     CACHE_TREE_CHANGED, CE_INTENT_TO_ADD, CE_REMOVE, CE_SKIP_WORKTREE, CE_STAGEMASK, CacheEntry,
@@ -373,21 +374,6 @@ fn push_tree_entry(out: &mut Vec<u8>, mode: u32, name: &[u8], oid: &ObjectId) {
     out.extend_from_slice(oid.as_bytes());
 }
 
-/// The entries of a tree object: mode, name and object ID.
-fn parse_tree(algo: HashAlgo, data: &[u8]) -> Option<Vec<(u32, &[u8], ObjectId)>> {
-    let mut rest = data;
-    let mut entries = Vec::new();
-    while !rest.is_empty() {
-        let mode = std::str::from_utf8(take_until(&mut rest, b' ')?).ok()?;
-        let mode = u32::from_str_radix(mode, 8).ok()?;
-        let name = take_until(&mut rest, 0)?;
-        let oid = ObjectId::from_raw(algo, rest)?;
-        rest = &rest[algo.rawsz()..];
-        entries.push((mode, name, oid));
-    }
-    Some(entries)
-}
-
 /// The entries at the start of `entries` that are below `base`, each with
 /// its name relative to `base`.
 fn below<'a>(
@@ -574,7 +560,7 @@ async fn prime_one<S: ObjectStore>(
     };
     let mut count = 0u32;
     let mut subtrees = Vec::new();
-    for (mode, name, oid) in parse_tree(algo, &data).ok_or_else(bad_tree)? {
+    for TreeEntry { mode, name, oid } in parse_tree(algo, &data).ok_or_else(bad_tree)? {
         if mode & S_IFMT != S_IFDIR {
             count += 1;
             continue;

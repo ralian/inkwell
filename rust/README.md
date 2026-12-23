@@ -13,7 +13,8 @@ ports components of git and libgit2, and the Python extension module.
 
 `repository::Repository` joins the main ones: the index (`read_cache`,
 `cache_tree`), the object store (`odb`), the refs (`refs`) and lock files
-(`lockfile`). It is generic over both stores.
+(`lockfile`). It is generic over both stores. `object_name::Names` finds objects
+in it by name.
 `plan/plan.md` lists every converted component with its page, and
 `plan/call_flow.md` shows which git commands they cover.
 

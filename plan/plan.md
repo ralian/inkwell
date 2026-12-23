@@ -150,7 +150,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Converted components
 
-41 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+49 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
 
 | Project | Components | Rust | Missing | Page |
 |---|---|---|---|---|
@@ -177,7 +177,12 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `cache-tree` | `cache_tree` | sparse directories | `plan/cache-tree.md` |
 | Git | `odb`, `odb/source`, `odb/source-files`, `odb/source-loose` | `odb` | replaced objects, promisor remotes, streaming, listing objects | `plan/odb.md` |
 | Git | `odb/source-packed`, `packfile` | `odb` | multi-pack index, delta base cache, reading without an `.idx` | `plan/odb.md` |
-| Git | `refs`, `refs/files-backend`, `refs/packed-backend` | `refs` | linked work trees, packing refs, renaming, short names, hooks | `plan/refs.md` |
+| Git | `refs`, `refs/files-backend`, `refs/packed-backend` | `refs` | linked work trees, packing refs, renaming, hooks | `plan/refs.md` |
+| Git | `object-name` | `object_name` | replaced objects, re-encoding messages | `plan/object-name.md` |
+| Git | `date` | `date` | strict parsing, most formats | `plan/object-name.md` |
+| Git | `commit`, `tag`, `tree-walk` | `object` | formatting, signatures, walking several trees, pathspecs | `plan/object-name.md` |
+| Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |
+| Git | `remote`, `refspec` | `tracking` | everything but finding upstream and push branches | `plan/object-name.md` |
 | Git | `object-file` | `odb`, `repository` | `convert`, `fsck` checks, streaming, transactions | `plan/repository.md` |
 | Git | `repository` | `repository` | discovery and configuration; the caller passes them | `plan/repository.md` |
 | libgit2 | `src/util/unix/map`, `src/util/win32/map` | `map` |  | `plan/map.md` |

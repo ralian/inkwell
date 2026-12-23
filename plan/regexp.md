@@ -53,6 +53,13 @@ The `regex` crate is not POSIX BRE, POSIX ERE, or PCRE:
 
 When a component is converted, check its patterns against the C engine
 the same way `plan/block-sha1.md` checks `sha1` against `block-sha1`.
+
+`object-name` (`:/text`, `^{/text}`) is the first to use the crate. Its
+patterns are bytes, unless they contain non-ASCII characters: then they are
+Unicode, so that a character counts as one. `.` also matches a newline, as in
+POSIX without `REG_NEWLINE`. Patterns that only POSIX or only the crate
+accepts are not translated.
+
 Git `grep -P` stays a PCRE2 dialect; if a pattern uses a feature the
 crate lacks, that pattern needs a documented fallback.
 

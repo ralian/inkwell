@@ -69,6 +69,17 @@ class ObjectStore(ABC):
         """
 
     @abstractmethod
+    def find_prefix(self, prefix: str) -> list[ObjectId]:
+        """List the objects whose IDs start with some digits.
+
+        Args:
+            prefix: The first hex digits. An empty string gives all objects.
+
+        Returns:
+            The IDs, sorted and without duplicates.
+        """
+
+    @abstractmethod
     def write_object(self, kind: ObjectType, data: bytes) -> ObjectId:
         """Store an object.
 
@@ -79,6 +90,19 @@ class ObjectStore(ABC):
         Returns:
             The object's ID.
         """
+
+    def object_type(self, oid: ObjectId) -> ObjectType | None:
+        """Find out the type of an object.
+
+        Args:
+            oid: The object's ID.
+
+        Returns:
+            The type, or ``None`` if the object is not stored. Unless
+            overridden, this reads the whole object.
+        """
+        found = self.read_object(oid)
+        return found and found[0]
 
     def has_promisor_remote(self) -> bool:
         """Check whether objects may be missing because of a partial clone.
@@ -144,6 +168,34 @@ class _NativeObjectStore(ObjectStore):
             The object's ID.
         """
         return self._objects.write_object(kind, data)
+
+    def object_type(self, oid: ObjectId) -> ObjectType | None:
+        """Find out the type of an object. Packed ones are not read for it.
+
+        Args:
+            oid: The object's ID.
+
+        Returns:
+            The type, or ``None`` if the object is not stored.
+        """
+        return self._objects.object_type(oid)
+
+    def find_prefix(self, prefix: str) -> list[ObjectId]:
+        """List the objects whose IDs start with some digits.
+
+        Args:
+            prefix: The first hex digits, in either case. An empty string
+                gives all objects.
+
+        Returns:
+            The IDs, sorted and without duplicates. Packs that cannot be used
+            are left out.
+
+        Raises:
+            ValueError: If ``prefix`` is longer than an ID, or has other
+                characters.
+        """
+        return self._objects.find_prefix(prefix)
 
 
 class FileObjectStore(_NativeObjectStore):

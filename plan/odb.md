@@ -18,6 +18,9 @@ let oid = store.write_object(ObjectType::Blob, b"hello\n").await?;
 | `odb_new`, `odb_source_files_new` | `FileStore::open` |
 | `odb_has_object`, rechecking packs | `has_object` |
 | `odb_read_object` | `read_object` |
+| `odb_read_object_info`, for the type | `object_type`; packed objects are not inflated for it |
+| `odb_for_each_object` with a prefix, `disambiguate_state` | `find_prefix` |
+| `odb_count_objects` | `approximate_count`, used to choose how long short IDs are |
 | `odb_write_object`, `odb_freshen_object` | `write_object` |
 | `odb_reprepare` | done when an object is not found |
 | `read_object_info_from_path`, `write_loose_object` | `odb/loose.rs` |
@@ -63,6 +66,9 @@ What to know when building it:
 - The extension is the `sync` build, so `async def` methods are not supported.
 - The wrapper should check that `write_object` returns the ID that
   `hash_object` gives, since a wrong ID would end up in trees.
+
+A store has to implement `find_prefix`. `object_type` and, in Rust,
+`approximate_count` have defaults that use the other methods.
 
 ## Not ported
 

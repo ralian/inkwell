@@ -8,7 +8,7 @@ use std::process::{Command, Output, Stdio};
 use inkwell::hash::{HashAlgo, ObjectId};
 use inkwell::hex_ll::hex_to_bytes;
 use inkwell::lockfile::LockRepository;
-use inkwell::odb::{ObjectStore, ObjectType};
+use inkwell::odb::{ObjectStore, ObjectType, OidPrefix};
 use inkwell::read_cache::{IndexConfig, IndexFileOptions, IndexRepository};
 use inkwell::statinfo::Stat;
 use inkwell::tempfile::SharedRepository;
@@ -19,6 +19,8 @@ pub struct Repo {
     index: PathBuf,
     algo: HashAlgo,
     pub config: IndexConfig,
+    /// More environment variables for `git`.
+    pub env: Vec<(&'static str, String)>,
 }
 
 impl Repo {
@@ -36,6 +38,7 @@ impl Repo {
             root,
             algo,
             config: IndexConfig::default(),
+            env: Vec::new(),
         };
         let format = format!("--object-format={}", algo.name());
         repo.git(&["init", "-q", "-b", "main", &format]);
@@ -80,6 +83,8 @@ impl Repo {
             .env("GIT_AUTHOR_EMAIL", "a@example.com")
             .env("GIT_COMMITTER_NAME", "A")
             .env("GIT_COMMITTER_EMAIL", "a@example.com")
+            .envs(std::env::var_os("TZ").map(|zone| ("TZ", zone)))
+            .envs(self.env.iter().map(|(key, value)| (key, value)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -151,6 +156,17 @@ impl ObjectStore for Repo {
         };
         let data = self.try_git(&["cat-file", kind.name(), &oid], b"").stdout;
         Ok(Some((kind, data)))
+    }
+
+    async fn find_prefix(&self, prefix: &OidPrefix) -> io::Result<Vec<ObjectId>> {
+        let count = [
+            "cat-file",
+            "--batch-check=%(objectname)",
+            "--batch-all-objects",
+        ];
+        let all = self.git(&count);
+        let oids = all.lines().map(|hex| self.oid(hex));
+        Ok(oids.filter(|oid| prefix.matches(oid)).collect())
     }
 
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {

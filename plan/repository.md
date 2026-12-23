@@ -22,7 +22,8 @@ defaults of `O` and `R`; `Repository::with_stores` takes any others. The index
 and the work tree are always files.
 
 In Python, `inkwell.repository.Repository` is the one with git's files. It has
-the objects and refs, but not the index.
+the objects and refs, and resolves names of objects (`plan/object-name.md`).
+The index can only be used through names such as `:path`.
 
 | Git | Rust |
 |---|---|

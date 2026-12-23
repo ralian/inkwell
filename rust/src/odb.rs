@@ -12,6 +12,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyType};
 
+use crate::object_name;
+
 /// A hash algorithm that a repository can use.
 #[pyclass(
     module = "inkwell.odb",
@@ -250,11 +252,19 @@ impl FileStore {
     fn write_object(&self, py: Python<'_>, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {
         write_object(py, &self.store, self.algo, kind, data)
     }
+
+    fn object_type(&self, py: Python<'_>, oid: &ObjectId) -> PyResult<Option<ObjectType>> {
+        object_type(py, &self.store, self.algo, oid)
+    }
+
+    fn find_prefix(&self, py: Python<'_>, prefix: &str) -> PyResult<Vec<ObjectId>> {
+        find_prefix(py, &self.store, self.algo, prefix)
+    }
 }
 
 pub type Object<'py> = (ObjectType, Bound<'py, PyBytes>);
 
-fn check_algo(algo: HashAlgo, oid: &ObjectId) -> PyResult<()> {
+pub fn check_algo(algo: HashAlgo, oid: &ObjectId) -> PyResult<()> {
     if oid.algo == algo {
         return Ok(());
     }
@@ -284,6 +294,28 @@ pub fn read_object<'py>(
     check_algo(algo, oid)?;
     let object = py.detach(|| store.read_object(&oid.oid))?;
     Ok(object.map(|(kind, data)| (kind.into(), PyBytes::new(py, &data))))
+}
+
+pub fn object_type(
+    py: Python<'_>,
+    store: &(impl ObjectStore + Sync),
+    algo: HashAlgo,
+    oid: &ObjectId,
+) -> PyResult<Option<ObjectType>> {
+    check_algo(algo, oid)?;
+    let kind = py.detach(|| store.object_type(&oid.oid))?;
+    Ok(kind.map(Into::into))
+}
+
+pub fn find_prefix(
+    py: Python<'_>,
+    store: &(impl ObjectStore + Sync),
+    algo: HashAlgo,
+    digits: &str,
+) -> PyResult<Vec<ObjectId>> {
+    let prefix = object_name::prefix(algo, digits)?;
+    let oids = py.detach(|| store.find_prefix(&prefix))?;
+    Ok(oids.into_iter().map(|oid| ObjectId { algo, oid }).collect())
 }
 
 pub fn write_object(

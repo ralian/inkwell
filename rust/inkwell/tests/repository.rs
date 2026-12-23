@@ -19,7 +19,7 @@ use common::repo::Repo;
 use inkwell::cache_tree::WriteTreeOptions;
 use inkwell::hash::{HashAlgo, ObjectId};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
-use inkwell::odb::{FileStore, ObjectStore, ObjectType, hash_object};
+use inkwell::odb::{FileStore, ObjectStore, ObjectType, OidPrefix, hash_object};
 use inkwell::read_cache::*;
 use inkwell::refs::*;
 use inkwell::repository::Repository;
@@ -370,6 +370,14 @@ impl ObjectStore for MemoryObjects {
 
     async fn read_object(&self, oid: &ObjectId) -> io::Result<Option<(ObjectType, Vec<u8>)>> {
         Ok(self.objects.lock().unwrap().get(&oid.to_string()).cloned())
+    }
+
+    async fn find_prefix(&self, prefix: &OidPrefix) -> io::Result<Vec<ObjectId>> {
+        let objects = self.objects.lock().unwrap();
+        let oids = objects
+            .iter()
+            .map(|(_, (kind, data))| hash_object(self.algo, *kind, data));
+        Ok(oids.filter(|oid| prefix.matches(oid)).collect())
     }
 
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {

@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
 use super::pack::Pack;
-use super::{Object, ObjectStore, ObjectType, corrupt, hash_object, loose};
+use super::{Object, ObjectStore, ObjectType, OidPrefix, corrupt, hash_object, loose};
 use crate::hash::{HashAlgo, ObjectId};
 use crate::tempfile::fs;
 
@@ -194,6 +194,44 @@ impl ObjectStore for FileStore {
 
     async fn read_object(&self, oid: &ObjectId) -> io::Result<Option<Object>> {
         Ok(self.find(oid, true).await?.and_then(|Found(object)| object))
+    }
+
+    /// This always looks for new packs, as a short ID must not seem unique
+    /// because one is missing. Git does so only if nothing is found. Packs
+    /// that cannot be used are ignored, as in git.
+    async fn find_prefix(&self, prefix: &OidPrefix) -> io::Result<Vec<ObjectId>> {
+        self.check_algo(prefix.first())?;
+        let layout = self.scan().await;
+        let packed = layout
+            .packs
+            .iter()
+            .flat_map(|pack| pack.with_prefix(prefix));
+        let mut found: Vec<_> = packed.collect();
+        for dir in &layout.dirs {
+            found.extend(loose::with_prefix(dir, self.algo, prefix).await?);
+        }
+        found.sort_unstable();
+        found.dedup();
+        Ok(found)
+    }
+
+    async fn object_type(&self, oid: &ObjectId) -> io::Result<Option<ObjectType>> {
+        self.check_algo(oid)?;
+        let layout = self.layout();
+        let packed = layout.packs.iter().map(|pack| pack.object_type(oid));
+        if let Some(kind) = packed.filter_map(Result::ok).flatten().next() {
+            return Ok(Some(kind));
+        }
+        Ok(self.read_object(oid).await?.map(|(kind, _)| kind))
+    }
+
+    async fn approximate_count(&self) -> io::Result<usize> {
+        let layout = self.layout();
+        let mut count = layout.packs.iter().map(|pack| pack.count()).sum();
+        for dir in &layout.dirs {
+            count += loose::approximate_count(dir, self.algo).await?;
+        }
+        Ok(count)
     }
 
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {

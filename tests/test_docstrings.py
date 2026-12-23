@@ -4,19 +4,19 @@ import inspect
 
 import pytest
 
-from inkwell import odb, refs, repository
+from inkwell import object_name, odb, refs, repository
 
 CONSTRUCTORS = {
     odb.ObjectId: {"algo", "raw"},
     odb.FileObjectStore: {"objects_dir", "algo"},
     refs.FileRefStore: {"git_dir", "algo", "log_refs"},
-    repository.Repository: {"git_dir", "worktree", "algo", "log_refs"},
+    repository.Repository: {"git_dir", "worktree", "algo", "log_refs", "config"},
 }
 
 
 def public_api():
     """The exported names and the public members of exported classes."""
-    for module in (odb, refs, repository):
+    for module in (object_name, odb, refs, repository):
         for owner in module.__all__:
             value = getattr(module, owner)
             if value is refs.RefValue:  # A type alias.
