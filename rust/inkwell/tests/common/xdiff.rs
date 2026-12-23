@@ -143,6 +143,12 @@ pub fn hex(bytes: &[u8]) -> String {
 
 /// Compile `main` with [`PRELUDE`] and git's xdiff into `name`.
 pub fn build(name: &str, main: &str) -> PathBuf {
+    build_without(name, main, &[])
+}
+
+/// [`build`], leaving out the xdiff files in `skip`: a `main` that includes
+/// one, to reach its static functions, must not link it again.
+pub fn build_without(name: &str, main: &str, skip: &[&str]) -> PathBuf {
     let git = git_dir();
     let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
     let src = tmp.join(format!("{name}.c"));
@@ -152,6 +158,7 @@ pub fn build(name: &str, main: &str) -> PathBuf {
         .unwrap()
         .map(|e| e.unwrap().path())
         .filter(|p| p.extension().is_some_and(|e| e == "c"))
+        .filter(|p| !skip.iter().any(|s| p.file_name().is_some_and(|f| f == *s)))
         .collect();
     sources.sort();
     let cc = std::env::var("CC").unwrap_or_else(|_| "cc".to_owned());

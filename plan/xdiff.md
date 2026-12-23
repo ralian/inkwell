@@ -11,6 +11,7 @@ by file, one submodule per C file:
 | `xutils.c`, `xutils.h` | `xdiff::utils` | line hashing and comparison, hunk headers |
 | `xtypes.h` | `xdiff` | `Record`, `File`, `Env` |
 | `xprepare.c`, `xprepare.h` | `xdiff::prepare` | splitting and classifying lines, trimming |
+| `xdiffi.c`, `xdiffi.h` | `xdiff::diffi` | Myers' diff, sliding changes, the edit script |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -79,8 +80,8 @@ Kept from git:
 - The default hunk header is cut to git's 128-byte buffer, so a long
   function name is shortened.
 
-`xdl_fall_back_diff` is in `xutils.c` but calls `xdl_do_diff`, so it comes
-with the `xdiffi` port.
+`xdl_fall_back_diff` is in `xutils.c` but calls `xdl_do_diff`, so it is
+ported in `xdiff::diffi`.
 
 ## `xprepare`
 
@@ -128,3 +129,66 @@ Where Rust differs from git:
   line and after the last; `File::changed(i)` takes git's index, -1 to
   `nrec`.
 - `prepare_env` cannot fail; git returns -1 when an allocation fails.
+
+## `xdiffi`
+
+`rust/inkwell/tests/xdiff_diffi.rs` includes `xdiffi.c` into its C program,
+which reaches its static functions. For 4 031 file pairs it compares:
+
+- the changed lines after `xdl_do_diff`;
+- the changed lines after `xdl_change_compact` on both files, with and
+  without `INDENT_HEURISTIC` and the histogram re-diff;
+- the edit script from `xdl_build_script`, with the marks from
+  `xdl_mark_ignorable_lines` and `xdl_mark_ignorable_regex`.
+
+The regex is `^[ \t]*[b{]` for POSIX `regexec` and a closure doing the
+same in Rust. Most pairs come from `file_pair`. 24 long pairs from a
+2-line pool make the diff hit `xdl_split`'s cost limit, and three pairs of
+34 000 lines each reach its snake heuristics: those run only once the cost
+passes 256, which the limit `max(bogosqrt(ndiags), 256)` allows only from
+65 536 lines in all. The test finished with every path of `xdl_split` and
+of `xdl_change_compact` taken, counted once with temporary prints.
+
+| Git | Rust |
+|---|---|
+| `xpparam_t` | `xdiff::Params` (`flags`, `ignore_regex`, `anchors`) |
+| `regex_t **ignore_regex` | `&[LineFilter]`, `&dyn Fn(&[u8]) -> bool` on the whole line |
+| `xdchange_t` list | `Vec<xdiff::Change>`, first to last |
+| `xdl_free_script` | `Drop` |
+| `xdl_do_diff` | `diffi::do_diff`, returning the `Env` |
+| `xdl_recs_cmp`, `xdl_split`, `xdalgoenv_t`, `kvdf`, `kvdb` | private `Myers` |
+| `xdl_change_compact` | `diffi::change_compact` |
+| `struct xdlgroup`, `group_*` | private `Group` and its methods |
+| `measure_split`, `score_add_split`, `score_cmp`, `get_indent` | private functions of the same names |
+| `xdl_build_script` | `diffi::build_script` |
+| `xdl_mark_ignorable_lines` | `diffi::mark_ignorable_lines` |
+| `xdl_mark_ignorable_regex` | `diffi::mark_ignorable_regex` |
+| `xdl_fall_back_diff` (`xutils.c`) | `diffi::fall_back_diff` (crate-private) |
+
+`xdl_diff` and `xdl_call_hunk_func` need `xdl_get_hunk` and
+`xdl_emit_diff` from `xemit.c`, so they come with that port. Until the
+patience and histogram ports land, `do_diff` panics on those algorithms.
+`change_compact` already does the histogram re-diff, which is a Myers diff.
+
+Kept from git:
+
+- When `change_compact` runs on the new file, its histogram re-diff diffs
+  the new file's range against the old file's, as git's
+  `xe.xdf1 = *xdf; xe.xdf2 = *xdfo` does. Myers' diff is not symmetric,
+  so swapping the sides back would change the output.
+- The re-diff uses only the diff flags without the algorithm bits, not
+  the caller's ignore filters or anchors, as git builds a fresh
+  `xpparam_t`.
+- The weights and limits of the indent heuristic, and the cost limits of
+  `xdl_split`.
+
+Where Rust differs from git:
+
+- The K vectors are zeroed when allocated. Git leaves them uninitialized
+  but never reads an entry it has not written.
+- The lines' classes are copied in `reference_index` order before the
+  search, instead of going through `reference_index` on each comparison.
+- A broken group sync, which git reports with `BUG`, panics.
+- `ignore_regex` takes predicates, so callers choose the regex engine.
+  Git compiles `-I` patterns with `REG_EXTENDED | REG_NEWLINE` and
+  matches each line with its newline.

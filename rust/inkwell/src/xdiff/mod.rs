@@ -1,13 +1,49 @@
 //! Line diffs and three-way merges, from git's `xdiff/` (LibXDiff by Davide
 //! Libenzi, as changed by git).
 //!
-//! The submodules follow git's files: [`utils`] is `xutils.c` and
-//! [`prepare`] is `xprepare.c`. The types from `xtypes.h` are here.
-//! `plan/xdiff.md` lists the correspondence and what replaces git's
-//! allocation helpers.
+//! The submodules follow git's files: [`utils`] is `xutils.c`,
+//! [`prepare`] is `xprepare.c` and [`diffi`] is `xdiffi.c`. The types from
+//! `xtypes.h` are here. `plan/xdiff.md` lists the correspondence and what
+//! replaces git's allocation helpers.
 
+pub mod diffi;
 pub mod prepare;
 pub mod utils;
+
+/// A test for lines to ignore, such as a compiled `--ignore-matching-lines`
+/// regular expression. It gets the whole line, newline included.
+pub type LineFilter<'p> = &'p dyn Fn(&[u8]) -> bool;
+
+/// How to diff (`xpparam_t`).
+#[derive(Clone, Copy, Default)]
+pub struct Params<'p> {
+    /// Diff flags, such as [`IGNORE_WHITESPACE`] or [`HISTOGRAM_DIFF`].
+    pub flags: u64,
+    /// A change whose lines all pass one of these is ignored
+    /// (`ignore_regex`), as for `--ignore-matching-lines`.
+    pub ignore_regex: &'p [LineFilter<'p>],
+    /// Lines that patience diff keeps unchanged if it can (`anchors`), as
+    /// for `--anchored`: a line is an anchor if it starts with one of these.
+    pub anchors: &'p [&'p [u8]],
+}
+
+/// One change of a diff (`xdchange_t`): `chg1` lines from line `i1` of the
+/// old file became `chg2` lines from line `i2` of the new file. Lines count
+/// from 0.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    /// The first changed line of the old file, or where lines were added.
+    pub i1: isize,
+    /// The first changed line of the new file, or where lines were removed.
+    pub i2: isize,
+    /// How many lines of the old file changed.
+    pub chg1: isize,
+    /// How many lines of the new file changed.
+    pub chg2: isize,
+    /// Whether the change is to be ignored, for `IGNORE_BLANK_LINES` or
+    /// [`Params::ignore_regex`].
+    pub ignore: bool,
+}
 
 /// One line of a file (`xrecord_t`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
