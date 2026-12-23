@@ -248,7 +248,7 @@ fn histogram_diff(
         if count1 == 0 && count2 == 0 {
             return Ok(());
         }
-        if line1 + count1 - 1 >= u32::MAX as usize {
+        if line1 + count1 > u32::MAX as usize {
             return Err(Error::TooManyLines);
         }
         if count1 == 0 || count2 == 0 {

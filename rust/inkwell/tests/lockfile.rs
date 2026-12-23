@@ -19,7 +19,11 @@ use inkwell::tempfile::{File, SharedRepository};
 /// An empty directory for one test, under Cargo's temporary directory.
 fn scratch(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(if cfg!(feature = "sync") { "lockfile-sync" } else { "lockfile-async" })
+        .join(if cfg!(feature = "sync") {
+            "lockfile-sync"
+        } else {
+            "lockfile-async"
+        })
         .join(name);
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -33,7 +37,9 @@ fn write(file: &mut File, bytes: &[u8]) {
 
 #[cfg(not(feature = "sync"))]
 async fn write(file: &mut File, bytes: &[u8]) {
-    tokio::io::AsyncWriteExt::write_all(file, bytes).await.unwrap();
+    tokio::io::AsyncWriteExt::write_all(file, bytes)
+        .await
+        .unwrap();
 }
 
 fn read(path: &Path) -> Vec<u8> {
@@ -61,7 +67,9 @@ async fn commit_replaces_the_file() {
     let target = dir.join("config");
     std::fs::write(&target, b"old").unwrap();
     {
-        let mut lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+        let mut lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
         assert_eq!(lock.path(), lock_path(&target));
         assert_eq!(lock.locked_path(), target);
         assert_eq!(read(&target), b"old");
@@ -78,7 +86,9 @@ async fn leaving_the_block_rolls_back() {
     let target = dir.join("config");
     std::fs::write(&target, b"old").unwrap();
     {
-        let mut lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+        let mut lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
         write(lock.file().unwrap(), b"new").await;
         assert!(lock_path(&target).exists());
     }
@@ -91,7 +101,9 @@ async fn rollback_removes_the_lock() {
     let dir = scratch("rollback");
     let target = dir.join("index");
     {
-        let lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+        let lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
         lock.rollback().await.unwrap();
     }
     assert!(!target.exists());
@@ -103,8 +115,12 @@ async fn a_held_lock_cannot_be_taken_again() {
     let dir = scratch("held");
     let target = dir.join("HEAD");
     {
-        let _lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
-        let err = LockFile::hold(&target, &LockOptions::default()).await.unwrap_err();
+        let _lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
+        let err = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap_err();
         assert!(err.is_held());
         assert_eq!(err.holder(), LockHolder::Unknown);
         assert_eq!(
@@ -123,7 +139,9 @@ async fn a_held_lock_cannot_be_taken_again() {
 async fn other_errors_name_the_lock_path() {
     let dir = scratch("missing-dir");
     let target = dir.join("no-such-dir").join("file");
-    let err = LockFile::hold(&target, &LockOptions::default()).await.unwrap_err();
+    let err = LockFile::hold(&target, &LockOptions::default())
+        .await
+        .unwrap_err();
     assert!(!err.is_held());
     assert_eq!(
         err.to_string(),
@@ -170,7 +188,9 @@ async fn a_dead_holder_is_reported_stale() {
     std::fs::write(lock_path(&target), b"").unwrap();
     std::fs::write(pid_path(&target), format!("pid {dead}\n")).unwrap();
 
-    let err = LockFile::hold(&target, &LockOptions::default()).await.unwrap_err();
+    let err = LockFile::hold(&target, &LockOptions::default())
+        .await
+        .unwrap_err();
     assert_eq!(err.holder(), LockHolder::Stale(u64::from(dead)));
     assert!(err.to_string().ends_with(&format!(
         "Lock was held by process {dead}, which is no longer running; \
@@ -178,7 +198,9 @@ async fn a_dead_holder_is_reported_stale() {
     )));
 
     std::fs::write(pid_path(&target), b"pid nonsense\n").unwrap();
-    let err = LockFile::hold(&target, &LockOptions::default()).await.unwrap_err();
+    let err = LockFile::hold(&target, &LockOptions::default())
+        .await
+        .unwrap_err();
     assert_eq!(err.holder(), LockHolder::Unknown);
 }
 
@@ -186,7 +208,9 @@ async fn a_dead_holder_is_reported_stale() {
 async fn retry_gives_up_after_the_timeout() {
     let dir = scratch("timeout");
     let target = dir.join("packed-refs");
-    let _lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+    let _lock = LockFile::hold(&target, &LockOptions::default())
+        .await
+        .unwrap();
     let options = LockOptions {
         retry: Retry::For(Duration::from_millis(50)),
         ..LockOptions::default()
@@ -220,7 +244,9 @@ fn retry_waits_for_release() {
 async fn retry_waits_for_release() {
     let dir = scratch("retry");
     let target = dir.join("packed-refs");
-    let lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+    let lock = LockFile::hold(&target, &LockOptions::default())
+        .await
+        .unwrap();
     let releaser = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(100)).await;
         drop(lock);
@@ -242,7 +268,9 @@ async fn symbolic_links_are_followed_unless_no_deref() {
     std::fs::write(&real, b"old").unwrap();
     std::os::unix::fs::symlink("real", &link).unwrap();
     {
-        let mut lock = LockFile::hold(&link, &LockOptions::default()).await.unwrap();
+        let mut lock = LockFile::hold(&link, &LockOptions::default())
+            .await
+            .unwrap();
         assert_eq!(lock.path(), lock_path(&real));
         write(lock.file().unwrap(), b"through the link").await;
         lock.commit().await.unwrap();
@@ -270,7 +298,9 @@ async fn close_then_reopen_truncates() {
     let dir = scratch("reopen");
     let target = dir.join("config");
     {
-        let mut lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+        let mut lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
         write(lock.file().unwrap(), b"first draft").await;
         lock.close().await.unwrap();
         assert!(lock.file().is_none());
@@ -288,7 +318,9 @@ async fn commit_to_renames_elsewhere() {
     let target = dir.join("index");
     let elsewhere = dir.join("index.new");
     {
-        let mut lock = LockFile::hold(&target, &LockOptions::default()).await.unwrap();
+        let mut lock = LockFile::hold(&target, &LockOptions::default())
+            .await
+            .unwrap();
         write(lock.file().unwrap(), b"DIRC").await;
         lock.commit_to(&elsewhere).await.unwrap();
     }
