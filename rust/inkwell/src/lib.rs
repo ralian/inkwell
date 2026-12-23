@@ -6,7 +6,7 @@
 //! and are checked against the C headers by `tests/git_layout.rs` and
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 //!
-//! File I/O in [`tempfile`] and [`lockfile`] is blocking with the `sync`
+//! File I/O in [`tempfile`], [`lockfile`] and [`csum_file`] is blocking with the `sync`
 //! feature (the default) and async on tokio with `async` (and
 //! `default-features = false`). If both are on, `sync` wins.
 
@@ -15,6 +15,7 @@ compile_error!("enable the `sync` or the `async` feature of inkwell-vcs");
 
 pub mod bitvec;
 pub mod collections;
+pub mod csum_file;
 pub mod ctype;
 pub mod diff;
 pub mod ewah;
