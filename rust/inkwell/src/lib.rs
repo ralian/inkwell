@@ -17,6 +17,7 @@ pub mod hex_ll;
 pub mod linear_assignment;
 pub mod mem_pool;
 pub mod oid;
+pub mod parse;
 pub mod pool;
 pub mod string_list;
 pub mod tr2_tbuf;
