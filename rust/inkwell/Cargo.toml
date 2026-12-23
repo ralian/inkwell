@@ -10,6 +10,7 @@ name = "inkwell"
 [dependencies]
 sha1 = "0.11"
 sha2 = "0.11"
+zlib-rs = "0.6"
 
 [dev-dependencies]
 layout_check = { path = "../layout-check" }
