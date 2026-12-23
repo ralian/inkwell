@@ -660,17 +660,15 @@ Decided for the next components:
 - **Stores written in Python stay possible.** Rust cannot call one yet, and
   whether to build it is not decided. New interfaces must not rule it out; see
   "Stores written in Python" in `plan/odb.md`.
+- **Parsed objects are owned values**, and each history walk has its own table
+  of commits and marks, instead of git's table per repository. See
+  `docs/departures/caching.md`.
 - **Files are converted as in git, including filters.** `attr` and line endings
   come first, then filters with Git LFS, which are wanted soon. See
   `plan/convert.md`.
 
 Still open:
 
-- **Parsed objects.** Git keeps every parsed object in a table per repository,
-  with 29 flag bits that its algorithms share. The choices are to port the
-  table, or to return owned values and give each history walk its own table,
-  as libgit2's `git_revwalk` does. Needed before `commit-reach` and
-  `revision`.
 - **Filters that are not configured.** Git stores such a file unchanged, which
   for Git LFS commits the large file itself. The choices are to do the same or
   to return an error. See `plan/convert.md`.
