@@ -1,11 +1,10 @@
 //! Git `hex-ll` helpers, matching `git/hex-ll.c` and `git/hex-ll.h`.
 //! `char::from(c).to_digit(16)` replaces `hexval` and is checked against C too.
 
-use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use inkwell::hex_ll::{hex_to_bytes, hex2chr};
-use layout_check::Probe;
+use layout_check::{Probe, c_string};
 
 #[test]
 fn hex2chr_decodes_pairs() {
@@ -65,22 +64,6 @@ const HTB: &str = "static int htb(const char *hex, size_t len, long k)
 	return k < 0 ? rc : binary[k];
 }";
 
-/// A C string literal for `bytes`. Bytes other than printable ASCII, `"` and
-/// `\` are written as three-digit octal escapes, which cannot run into the
-/// next character.
-fn c_str(bytes: &[u8]) -> String {
-    let mut s = String::from("\"");
-    for &b in bytes {
-        if b.is_ascii_graphic() && b != b'"' && b != b'\\' || b == b' ' {
-            s.push(char::from(b));
-        } else {
-            write!(s, "\\{b:03o}").unwrap();
-        }
-    }
-    s.push('"');
-    s
-}
-
 #[test]
 fn helpers_and_std_match_c() {
     let git = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../git");
@@ -99,14 +82,14 @@ fn helpers_and_std_match_c() {
 
     for case in HEX2CHR_CASES {
         let rust = hex2chr(case).map_or(-1, i128::from);
-        probe.constant(&format!("hex2chr({})", c_str(case)), rust);
+        probe.constant(&format!("hex2chr({})", c_string(case)), rust);
     }
 
     for &(hex, len) in HEX_TO_BYTES_CASES {
         assert!(hex.len() >= 2 * len && len <= 8, "bad case {hex:?}, {len}");
         let mut rust = vec![0u8; len];
         let status = hex_to_bytes(&mut rust, hex).map_or(-1, |()| 0);
-        let hex = c_str(hex);
+        let hex = c_string(hex);
         probe.constant(&format!("htb({hex}, {len}, -1)"), status);
         for (k, b) in rust.iter().enumerate() {
             probe.constant(&format!("htb({hex}, {len}, {k})"), *b);

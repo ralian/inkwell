@@ -9,6 +9,8 @@
 pub mod bitvec;
 pub mod collections;
 pub mod ctype;
+pub mod diff_delta;
+pub mod diffcore_delta;
 pub mod ewah;
 pub mod git_str;
 pub mod hash;

@@ -252,6 +252,23 @@ pub fn bytes_of<T>(value: &T) -> Vec<u8> {
     unsafe { std::slice::from_raw_parts(value as *const T as *const u8, size_of::<T>()).to_vec() }
 }
 
+/// A C string literal holding `bytes`, for C expressions in a [`Probe`].
+/// Bytes other than printable ASCII, `"` and `\` are three-digit octal
+/// escapes, which cannot run into the next character.
+pub fn c_string(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() + 2);
+    s.push('"');
+    for &b in bytes {
+        if b == b' ' || b.is_ascii_graphic() && b != b'"' && b != b'\\' {
+            s.push(char::from(b));
+        } else {
+            write!(s, "\\{b:03o}").unwrap();
+        }
+    }
+    s.push('"');
+    s
+}
+
 /// Record a type's size, alignment and field offsets on a [`Probe`].
 ///
 /// ```ignore
