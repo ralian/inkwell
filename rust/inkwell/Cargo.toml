@@ -8,6 +8,7 @@ description = "Types needed for the git and libgit2 conversions"
 name = "inkwell"
 
 [dependencies]
+memmap2 = "0.9"
 regex = "1.13"
 sha1 = "0.11"
 sha2 = "0.11"
@@ -17,3 +18,9 @@ zlib-rs = "0.6"
 layout_check = { path = "../layout-check" }
 sha1 = "0.11"
 sha2 = "0.11"
+
+[target."cfg(unix)".dependencies]
+libc = "0.2"
+
+[target."cfg(windows)".dependencies]
+windows-sys = { version = "0.59", features = ["Win32_System_SystemInformation"] }

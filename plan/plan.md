@@ -91,6 +91,12 @@ libgit2 `src/util/regexp`). See `plan/regexp.md`. The crate is not POSIX
 BRE, POSIX ERE, or PCRE, so each converted caller is checked against the C
 engine.
 
+Memory maps are the `memmap2` crate, through `inkwell::map` (libgit2
+`src/util/unix/map`, `src/util/win32/map`). See `plan/map.md`. Creating a
+map is `unsafe`: if anything writes to or truncates the file while it is
+mapped, the result is undefined behavior or a crash, so only files that
+are replaced by rename, never rewritten, may be mapped.
+
 | C type | Rust |
 |---|---|
 | git `hashmap`, `khash`, `strmap`, `strintmap`, `oidmap`; libgit2 `GIT_HASHMAP_*` | `HashMap` |
