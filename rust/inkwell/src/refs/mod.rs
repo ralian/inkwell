@@ -155,8 +155,8 @@ pub trait RefStore {
     /// Everything is checked before the first change. An [`RefError::Io`]
     /// after that, or a crash, can leave some of the changes made.
     ///
-    /// Whether the objects exist is not checked, nor that branches point to
-    /// commits.
+    /// A store that cannot see the objects does not check that they exist,
+    /// nor that branches point to commits.
     async fn update_refs(&self, updates: &[RefUpdate]) -> Result<(), RefError>;
 
     /// `refs_for_each_reflog_ent`: the reflog of `name`, oldest entry first,
@@ -273,6 +273,32 @@ pub enum RefError {
         /// What the update expected.
         expected: RefValue,
     },
+    /// The new value is an object that is not stored. Only stores that can
+    /// see the objects report this, such as
+    /// [`Repository`](crate::repository::Repository).
+    MissingObject {
+        /// The ref.
+        name: Vec<u8>,
+        /// The object.
+        oid: ObjectId,
+    },
+    /// The new value of a branch or `HEAD` is not a commit. Reported like
+    /// [`Self::MissingObject`].
+    NotCommit {
+        /// The ref.
+        name: Vec<u8>,
+        /// The object.
+        oid: ObjectId,
+    },
+    /// Whether the new value is right could not be found out.
+    Object {
+        /// The ref.
+        name: Vec<u8>,
+        /// The object.
+        oid: ObjectId,
+        /// Why it could not be read.
+        error: io::Error,
+    },
     /// Reading or writing a file failed.
     Io {
         /// The file.
@@ -328,6 +354,15 @@ impl fmt::Display for RefError {
                 "ref {} is at {actual} but expected {expected}",
                 quoted(name)
             ),
+            Self::MissingObject { name, oid } => {
+                write!(f, "cannot set ref {}: no object {oid}", quoted(name))
+            }
+            Self::NotCommit { name, oid } => {
+                write!(f, "cannot set ref {}: {oid} is not a commit", quoted(name))
+            }
+            Self::Object { name, oid, error } => {
+                write!(f, "cannot set ref {} to {oid}: {error}", quoted(name))
+            }
             Self::Io { path, error } => write!(f, "{}: {error}", path.display()),
         }
     }
@@ -337,7 +372,7 @@ impl std::error::Error for RefError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Locked { error, .. } => Some(error),
-            Self::Io { error, .. } => Some(error),
+            Self::Object { error, .. } | Self::Io { error, .. } => Some(error),
             _ => None,
         }
     }

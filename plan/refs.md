@@ -18,7 +18,9 @@ let update = RefUpdate::new("HEAD", Change::Set(RefValue::Id(new)), Some(log))
 refs.update_refs(&[update]).await?;
 ```
 
-`Repository` does not use it yet, and Python has no binding.
+`repository::Repository` is generic over its `RefStore`, and is one itself that
+also checks new values; see `plan/repository.md`. In Python, `inkwell.refs` has
+`FileRefStore` and the base class `RefStore`.
 
 ## Why a trait
 
@@ -45,6 +47,12 @@ refs.update_refs(&[update]).await?;
 | `enum ref_transaction_error` and messages | `RefError` |
 | `refs_for_each_reflog_ent` | `RefStore::read_reflog` |
 | `check_refname_format`, `refname_is_safe`, `is_root_ref_syntax`, `is_pseudo_ref` | the same names |
+
+In Python a value is an `ObjectId`, or a `str` for a symbolic ref. `RefUpdate`
+takes one as `new` and `expected`, or a member of `Change` and `Expected`. Names
+and messages are `str`; bytes that are not UTF-8 are escaped as in file names
+(`surrogateescape`). `RefError` is split into subclasses by what a caller can do
+about it, and file system errors are `OSError`.
 
 ## Decisions
 
@@ -75,8 +83,8 @@ refs.update_refs(&[update]).await?;
 ## Not ported
 
 - **Checking objects.** Git refuses a new value that does not exist, and one
-  that is not a commit for a branch. The store has no access to objects, so
-  its user has to check; `Repository` should.
+  that is not a commit for a branch. `FileRefStore` has no access to objects;
+  `Repository` checks this.
 - Linked work trees (`commondir`, `worktrees/<name>/HEAD`) and `reftable`.
   `FileRefStore::open` refuses both with `Unsupported`.
 - Packing refs. `packed-refs` is only rewritten to delete refs from it.
@@ -98,3 +106,4 @@ in between. Both must accept or refuse each one, and leave the same refs,
 `packed-refs` and reflogs. Name rules are compared with
 `git check-ref-format`. Other tests cover each kind of refusal, held locks,
 symbolic refs, and threads that update a branch while git packs it.
+`tests/test_refs.py` tests the Python binding.

@@ -34,7 +34,7 @@ No command works from end to end, because names and pathspecs are not ported. Wh
 | Command | Works now | Missing |
 |---|---|---|
 | `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
-| `git commit` | reading and refreshing the index, writing its trees, moving the branch with its reflog (Rust); storing a commit the caller has formatted | formatting the commit, `ident`, hooks, the summary |
+| `git commit` | reading and refreshing the index, writing its trees, (Rust); storing a commit the caller has formatted, moving the branch with its reflog | formatting the commit, `ident`, hooks, the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects | names, `tree-walk`, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by full ID, loose or packed | other names, printing trees, sizes without reading, replaced objects |
@@ -42,11 +42,11 @@ No command works from end to end, because names and pathspecs are not ported. Wh
 | `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
 | `git ls-tree` | the tree's raw contents by ID | names, a public `tree-walk`, pathspecs, printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
-| `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist (Rust) | matching patterns, peeling tags that are not packed, printing |
-| `git update-ref` | everything but names other than full IDs: updates, deletions, old values, reflogs (Rust) | checking that the new object exists, `prepare`, hooks |
+| `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist | matching patterns, peeling tags that are not packed, printing |
+| `git update-ref` | updates to full IDs, deletions, old values, reflogs, checking the new object | other names for objects, `prepare`, hooks |
 
 Rows marked (Rust) have no Python binding yet. The rest also work in Python
-through `inkwell.odb.FileObjectStore`.
+through `inkwell.odb`, `inkwell.refs` and `inkwell.repository`.
 
 So these workflows are possible, with git or the caller supplying the names:
 
@@ -56,14 +56,14 @@ So these workflows are possible, with git or the caller supplying the names:
 2. **Stage files and write a tree.** `repository::Repository` does this
    without git (`tests/repository.rs`).
 3. **Commit.** Steps 2 and 1, with a commit that the caller formats. Then
-   `refs::FileRefStore` moves the branch that `HEAD` points to, if it is still
-   at the parent commit. The pieces are tested one by one, not together:
-   `Repository` does not have a ref store yet.
+   `Repository` moves the branch that `HEAD` points to, if it is still at the
+   parent commit (`tests/repository.rs`). Python can do this too, but has to
+   write the trees itself (`tests/test_repository.py`).
+4. **Manage refs.** Create, move, delete and list branches and tags, and read
+   reflogs, in Rust or Python.
 
 What unblocks the most, in order:
 
-- **`Repository` with a ref store** joins what is there, checks new values, and
-  gives `commit` one place to happen.
 - **`object-name`** turns branch names and abbreviated IDs into objects, for
   every command that takes a revision.
 - **`tree-walk`, `tree` and `commit`** parse and format objects. They finish
@@ -576,8 +576,8 @@ cmd_update_ref                                  [bin] builtin/update-ref.c
    ├─ ref_store_transaction_begin               refs.c                       ported
    ├─ ref_transaction_update                    refs.c                       ported
    │  ├─ check_refname_format / refname_is_safe refs.c                       ported
-   │  ├─ parse_object(new)  (must exist)        object.c → odb.c             (cat-file read path)
-   │  │  └─ refuse a non-commit under refs/heads/
+   │  ├─ parse_object(new)  (must exist)        object.c → odb.c             ported (without parsing it)
+   │  │  └─ refuse a non-commit under refs/heads/                            ported
    │  ├─ OBJ_TAG → peel_object                  object.c, tag.c              (store the peeled oid)
    │  └─ ref_transaction_add_update                                          ported
    └─ ref_transaction_commit                    refs.c                       ported
@@ -606,8 +606,8 @@ the `cat-file` read path, `ident`, `date`.
 - **The index is the shared core.** `read-cache`, `cache-tree`, `lockfile`,
   and `csum-file` sit under all four porcelain commands. They and `odb`
   (`odb_read_object`, `odb_write_object_ext`) were the first slice to
-  finish. `inkwell::repository` joins them, and `plan/repository.md` lists
-  what each still lacks. The ref store, `inkwell::refs`, is not joined yet.
+  finish. `inkwell::repository` joins them with the ref store,
+  `inkwell::refs`, and `plan/repository.md` lists what each still lacks.
 - **The ported leaves are the hot paths.** `git-zlib`, `patch-delta`, the
   hash crates, `wildmatch`, `ewah`, and `xdiff` are where the commands
   above spend their bytes: every object read inflates and may apply a

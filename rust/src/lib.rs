@@ -3,6 +3,8 @@
 use pyo3::prelude::*;
 
 mod odb;
+mod refs;
+mod repository;
 
 #[pymodule]
 mod _native {
@@ -10,6 +12,13 @@ mod _native {
 
     #[pymodule_export]
     use crate::odb::{FileStore, HashAlgo, ObjectId, ObjectType, hash_object};
+    #[pymodule_export]
+    use crate::refs::{
+        BrokenRefError, Change, Expected, FileRefStore, InvalidRefError, LogRefs, RefChangedError,
+        RefConflictError, RefError, RefLockedError,
+    };
+    #[pymodule_export]
+    use crate::repository::Repository;
 
     /// Version of the native extension crate.
     #[pymodule_export]

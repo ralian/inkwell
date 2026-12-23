@@ -97,6 +97,22 @@ oid = store.write_object(ObjectType.BLOB, b"hello\n")
 print(oid, store.read_object(oid))
 ```
 
+`inkwell.refs` does the same for refs and reflogs, with `FileRefStore` and the
+base class `RefStore` (`plan/refs.md`). `inkwell.repository.Repository` joins
+both kinds of stores, and checks that a ref's new value exists and that
+branches point to commits:
+
+```python
+from inkwell.odb import HashAlgo
+from inkwell.refs import RefLog, RefUpdate
+from inkwell.repository import Repository
+
+repo = Repository(".git", ".", HashAlgo.SHA1)
+head = repo.resolve_ref("HEAD")
+log = RefLog("A <a@example.com> 1700000000 +0000", "branch: Created from HEAD")
+repo.update_refs([RefUpdate("refs/heads/topic", head.oid, log=log)])
+```
+
 Run the Python tests, which need `git` on the `PATH`, with:
 
 ```sh

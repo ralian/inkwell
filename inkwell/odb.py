@@ -10,7 +10,14 @@ from abc import ABC, abstractmethod
 from os import PathLike
 from pathlib import Path
 
-from inkwell._native import FileStore, HashAlgo, ObjectId, ObjectType, hash_object
+from inkwell._native import (
+    FileStore,
+    HashAlgo,
+    ObjectId,
+    ObjectType,
+    Repository,
+    hash_object,
+)
 
 __all__ = [
     "FileObjectStore",
@@ -93,7 +100,53 @@ class ObjectStore(ABC):
         return False
 
 
-class FileObjectStore(ObjectStore):
+class _NativeObjectStore(ObjectStore):
+    """The methods of object stores that are implemented in Rust."""
+
+    _objects: FileStore | Repository
+
+    @property
+    def hash_algo(self) -> HashAlgo:
+        """The hash algorithm the store was opened with."""
+        return self._objects.hash_algo
+
+    def has_object(self, oid: ObjectId) -> bool:
+        """Check whether an object is stored, without reading it.
+
+        Args:
+            oid: The object's ID.
+
+        Returns:
+            Whether the object is in the directory or an alternate.
+        """
+        return self._objects.has_object(oid)
+
+    def read_object(self, oid: ObjectId) -> tuple[ObjectType, bytes] | None:
+        """Read an object. Its contents are not checked against its ID.
+
+        Args:
+            oid: The object's ID.
+
+        Returns:
+            The object's type and contents, or ``None`` if it is not stored.
+        """
+        return self._objects.read_object(oid)
+
+    def write_object(self, kind: ObjectType, data: bytes) -> ObjectId:
+        """Store an object as a loose file, unless it is already stored.
+
+        Args:
+            kind: The object's type.
+            data: The object's contents, without the header. They are not
+                checked to be valid for the type.
+
+        Returns:
+            The object's ID.
+        """
+        return self._objects.write_object(kind, data)
+
+
+class FileObjectStore(_NativeObjectStore):
     """The objects in a git ``objects`` directory and its alternates.
 
     Reads packs and loose objects, and writes loose objects.
@@ -124,49 +177,10 @@ class FileObjectStore(ObjectStore):
     """
 
     def __init__(self, objects_dir: str | PathLike[str], algo: HashAlgo) -> None:
-        self._store = FileStore(objects_dir, algo)
+        self._objects = store = FileStore(objects_dir, algo)
+        self._objects_dir = store.objects_dir
 
     @property
     def objects_dir(self) -> Path:
         """The object directory, absolute and without symbolic links."""
-        return self._store.objects_dir
-
-    @property
-    def hash_algo(self) -> HashAlgo:
-        """The hash algorithm the store was opened with."""
-        return self._store.hash_algo
-
-    def has_object(self, oid: ObjectId) -> bool:
-        """Check whether an object is stored, without reading it.
-
-        Args:
-            oid: The object's ID.
-
-        Returns:
-            Whether the object is in the directory or an alternate.
-        """
-        return self._store.has_object(oid)
-
-    def read_object(self, oid: ObjectId) -> tuple[ObjectType, bytes] | None:
-        """Read an object. Its contents are not checked against its ID.
-
-        Args:
-            oid: The object's ID.
-
-        Returns:
-            The object's type and contents, or ``None`` if it is not stored.
-        """
-        return self._store.read_object(oid)
-
-    def write_object(self, kind: ObjectType, data: bytes) -> ObjectId:
-        """Store an object as a loose file, unless it is already stored.
-
-        Args:
-            kind: The object's type.
-            data: The object's contents, without the header. They are not
-                checked to be valid for the type.
-
-        Returns:
-            The object's ID.
-        """
-        return self._store.write_object(kind, data)
+        return self._objects_dir

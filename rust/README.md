@@ -12,8 +12,8 @@ ports components of git and libgit2, and the Python extension module.
 ## Ported components
 
 `repository::Repository` joins the main ones: the index (`read_cache`,
-`cache_tree`), the object store (`odb`) and lock files (`lockfile`).
-The ref store (`refs`) is not joined yet.
+`cache_tree`), the object store (`odb`), the refs (`refs`) and lock files
+(`lockfile`). It is generic over both stores.
 `plan/plan.md` lists every converted component with its page, and
 `plan/call_flow.md` shows which git commands they cover.
 

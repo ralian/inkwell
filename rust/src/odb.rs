@@ -1,6 +1,7 @@
 //! `inkwell::odb` for Python, with the types from `inkwell::hash` that it
 //! needs. `inkwell/odb.py` re-exports it and defines the `ObjectStore` base
-//! class, and `FileObjectStore`, which wraps [`FileStore`].
+//! class, and `FileObjectStore`, which wraps [`FileStore`]. The methods of all
+//! native object stores are the functions at the end.
 
 use std::io;
 use std::path::PathBuf;
@@ -119,11 +120,11 @@ impl ObjectType {
 ///
 /// Raises:
 ///     ValueError: If ``raw`` has the wrong length.
-#[pyclass(module = "inkwell.odb", eq, frozen, hash)]
+#[pyclass(module = "inkwell.odb", eq, frozen, hash, from_py_object)]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ObjectId {
-    algo: HashAlgo,
-    oid: hash::ObjectId,
+    pub algo: HashAlgo,
+    pub oid: hash::ObjectId,
 }
 
 #[pymethods]
@@ -220,19 +221,6 @@ pub struct FileStore {
     store: odb::FileStore,
 }
 
-impl FileStore {
-    fn check_algo(&self, oid: &ObjectId) -> PyResult<()> {
-        if oid.algo == self.algo {
-            return Ok(());
-        }
-        Err(PyValueError::new_err(format!(
-            "a {} object ID in a {} object store",
-            oid.algo.name(),
-            self.algo.name()
-        )))
-    }
-}
-
 #[pymethods]
 impl FileStore {
     #[new]
@@ -252,25 +240,59 @@ impl FileStore {
     }
 
     fn has_object(&self, py: Python<'_>, oid: &ObjectId) -> PyResult<bool> {
-        self.check_algo(oid)?;
-        Ok(py.detach(|| self.store.has_object(&oid.oid))?)
+        has_object(py, &self.store, self.algo, oid)
     }
 
-    fn read_object<'py>(
-        &self,
-        py: Python<'py>,
-        oid: &ObjectId,
-    ) -> PyResult<Option<(ObjectType, Bound<'py, PyBytes>)>> {
-        self.check_algo(oid)?;
-        let object = py.detach(|| self.store.read_object(&oid.oid))?;
-        Ok(object.map(|(kind, data)| (kind.into(), PyBytes::new(py, &data))))
+    fn read_object<'py>(&self, py: Python<'py>, oid: &ObjectId) -> PyResult<Option<Object<'py>>> {
+        read_object(py, &self.store, self.algo, oid)
     }
 
     fn write_object(&self, py: Python<'_>, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {
-        let oid = py.detach(|| self.store.write_object(kind.into(), data))?;
-        Ok(ObjectId {
-            algo: self.algo,
-            oid,
-        })
+        write_object(py, &self.store, self.algo, kind, data)
     }
+}
+
+pub type Object<'py> = (ObjectType, Bound<'py, PyBytes>);
+
+fn check_algo(algo: HashAlgo, oid: &ObjectId) -> PyResult<()> {
+    if oid.algo == algo {
+        return Ok(());
+    }
+    Err(PyValueError::new_err(format!(
+        "a {} object ID in a {} object store",
+        oid.algo.name(),
+        algo.name()
+    )))
+}
+
+pub fn has_object(
+    py: Python<'_>,
+    store: &(impl ObjectStore + Sync),
+    algo: HashAlgo,
+    oid: &ObjectId,
+) -> PyResult<bool> {
+    check_algo(algo, oid)?;
+    Ok(py.detach(|| store.has_object(&oid.oid))?)
+}
+
+pub fn read_object<'py>(
+    py: Python<'py>,
+    store: &(impl ObjectStore + Sync),
+    algo: HashAlgo,
+    oid: &ObjectId,
+) -> PyResult<Option<Object<'py>>> {
+    check_algo(algo, oid)?;
+    let object = py.detach(|| store.read_object(&oid.oid))?;
+    Ok(object.map(|(kind, data)| (kind.into(), PyBytes::new(py, &data))))
+}
+
+pub fn write_object(
+    py: Python<'_>,
+    store: &(impl ObjectStore + Sync),
+    algo: HashAlgo,
+    kind: ObjectType,
+    data: &[u8],
+) -> io::Result<ObjectId> {
+    let oid = py.detach(|| store.write_object(kind.into(), data))?;
+    Ok(ObjectId { algo, oid })
 }

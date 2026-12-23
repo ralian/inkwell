@@ -42,17 +42,17 @@ fail for an object that git would report as missing. In Python this is an
 
 ## Stores written in Python
 
-`inkwell.odb.ObjectStore` is a base class that Python code can implement, but
-no Rust function accepts such a store yet. We may want to support it, for
-refs too. To keep it possible:
+`inkwell.odb.ObjectStore` and `inkwell.refs.RefStore` are base classes that
+Python code can implement, but no Rust function accepts such a store yet. We may
+want to support it. To keep it possible:
 
 - **Store traits stay small.** They take and return plain values: no borrowed
   results, callbacks or open transactions.
 - **Rust code stays generic over the trait**, as `cache_tree` is. The traits
   cannot be used as `dyn` in the `async` build, but a type in `rust/src` that
   holds the Python object can implement them.
-- **`Repository` must not name `FileStore`.** Today it does. It should become
-  generic over its stores when refs are added.
+- **`Repository` is generic over its stores.** `Repository::with_stores` takes
+  any `ObjectStore` and `RefStore`; its tests use stores in memory.
 
 What to know when building it:
 

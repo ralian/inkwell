@@ -1,12 +1,11 @@
 """Tests of ``inkwell.odb``, with hashlib and the installed git as references."""
 
 import hashlib
-import inspect
 import subprocess
 
 import pytest
+from conftest import git
 
-from inkwell import odb
 from inkwell.odb import (
     FileObjectStore,
     HashAlgo,
@@ -18,11 +17,6 @@ from inkwell.odb import (
 
 ALGOS = [HashAlgo.SHA1, HashAlgo.SHA256]
 KINDS = [ObjectType.COMMIT, ObjectType.TREE, ObjectType.BLOB, ObjectType.TAG]
-
-
-@pytest.fixture(params=ALGOS, ids=lambda algo: algo.name)
-def algo(request):
-    return request.param
 
 
 class MemoryStore(ObjectStore):
@@ -135,18 +129,6 @@ def test_object_store_subclass(algo):
     assert not store.is_replaced(oid)
 
 
-def git(root, *args, stdin=b""):
-    command = ["git", "-C", str(root), *args]
-    run = subprocess.run(command, input=stdin, capture_output=True, check=True)
-    return run.stdout
-
-
-@pytest.fixture
-def repo(algo, tmp_path):
-    git(tmp_path, "init", "-q", f"--object-format={algo.name}")
-    return tmp_path
-
-
 @pytest.fixture
 def store(repo, algo):
     return FileObjectStore(repo / ".git" / "objects", algo)
@@ -212,30 +194,3 @@ def test_file_store_needs_a_directory(tmp_path):
 def test_object_store_is_abstract():
     with pytest.raises(TypeError):
         ObjectStore()  # ty: ignore[abstract-class-instantiation]
-
-
-def public_api():
-    """The exported names and the public members of exported classes."""
-    exported = [(name, getattr(odb, name)) for name in odb.__all__]
-    members = [
-        (f"{owner}.{name}", getattr(cls, name))
-        for owner, cls in exported
-        if inspect.isclass(cls)
-        for name in vars(cls)
-        if not name.startswith("_") and not isinstance(getattr(cls, name), cls)
-    ]
-    return [pytest.param(value, id=name) for name, value in exported + members]
-
-
-@pytest.mark.parametrize("value", public_api())
-def test_docstrings_describe_arguments(value):
-    assert value.__doc__
-    if inspect.isroutine(value):
-        parameters = inspect.signature(value).parameters.keys() - {"self"}
-    else:
-        constructors = {
-            ObjectId: {"algo", "raw"},
-            FileObjectStore: {"objects_dir", "algo"},
-        }
-        parameters = constructors.get(value, set())
-    assert [p for p in parameters if f"{p}: " not in value.__doc__] == []

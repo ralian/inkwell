@@ -80,6 +80,7 @@ impl Default for FileRefOptions {
 ///   first, but then the files are renamed one by one.
 /// - **Objects are not checked.** A ref can be set to an object that does
 ///   not exist, and a branch to one that is not a commit.
+///   [`Repository`](crate::repository::Repository) checks this.
 /// - **Nothing is synced to disk**, as in git by default. After a power
 ///   failure, a ref that was just written can be empty.
 /// - **Hooks are not run**, neither `reference-transaction` nor others.

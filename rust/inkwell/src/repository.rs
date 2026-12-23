@@ -1,10 +1,10 @@
-//! A repository on disk: the object store, the index's path and the work
-//! tree together, from `struct repository` and `index_fd` in
+//! A repository on disk: the object store, the refs, the index's path and
+//! the work tree together, from `struct repository` and `index_fd` in
 //! `object-file.c`.
 //!
 //! [`Repository`] is what [`crate::read_cache`], [`crate::cache_tree`] and
 //! [`crate::lockfile`] need to stage files and write trees without running
-//! `git`. `plan/repository.md` lists its limits.
+//! `git`, and it moves branches to new commits. `plan/repository.md` lists its limits.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,10 +13,18 @@ use crate::hash::{HashAlgo, ObjectId};
 use crate::lockfile::LockRepository;
 use crate::odb::{FileStore, ObjectStore, ObjectType, hash_object};
 use crate::read_cache::{IndexConfig, IndexFileOptions, IndexRepository, worktree_path};
+use crate::refs::{
+    Change, FileRefOptions, FileRefStore, RefError, RefList, RefStore, RefUpdate, RefValue,
+    ReflogEntry, resolve_ref,
+};
 use crate::statinfo::Stat;
 use crate::tempfile::{SharedRepository, fs};
 
-/// A git directory with its objects, and a work tree.
+/// A git directory with its objects and refs, and a work tree.
+///
+/// It is generic over its stores: `O` for objects and `R` for refs.
+/// [`Repository::open`] uses the files that git uses, and
+/// [`Repository::with_stores`] takes any others.
 ///
 /// ```no_run
 /// # #[cfg(feature = "sync")]
@@ -25,16 +33,35 @@ use crate::tempfile::{SharedRepository, fs};
 /// use inkwell::cache_tree::WriteTreeOptions;
 /// use inkwell::hash::HashAlgo;
 /// use inkwell::lockfile::{LockRepository, hold_locked_index};
+/// use inkwell::odb::{ObjectStore, ObjectType};
 /// use inkwell::read_cache::*;
+/// use inkwell::refs::*;
 /// use inkwell::repository::Repository;
 ///
-/// let config = IndexConfig::default();
-/// let repo = Repository::open(Path::new(".git"), Path::new("."), HashAlgo::Sha1, config)?;
+/// let repo = Repository::open(
+///     Path::new(".git"),
+///     Path::new("."),
+///     HashAlgo::Sha1,
+///     IndexConfig::default(),
+///     FileRefOptions::default(),
+/// )?;
 /// let lock = hold_locked_index(&repo)?;
 /// let mut index = IndexState::read(HashAlgo::Sha1, repo.index_file(), &ReadOptions::default())?;
 /// index.add_file(&repo, b"src/main.rs", &AddFileOptions::default())?;
 /// let tree = index.write_tree(&repo, &WriteTreeOptions::default(), None)?;
 /// index.write_locked(&repo, lock, &WriteOptions::default())?;
+///
+/// // The first commit, on the branch that `HEAD` points to.
+/// let who = "A <a@example.com> 1700000000 +0000";
+/// let text = format!("tree {tree}\nauthor {who}\ncommitter {who}\n\nfirst\n");
+/// let commit = repo.write_object(ObjectType::Commit, text.as_bytes())?;
+/// let log = RefLog {
+///     committer: who.into(),
+///     message: "commit (initial): first".into(),
+///     create: false,
+/// };
+/// let update = RefUpdate::new("HEAD", Change::Set(RefValue::Id(commit)), Some(log));
+/// repo.update_refs(&[update.expecting(Expected::Missing)])?;
 /// # Ok(())
 /// # }
 /// # #[cfg(not(feature = "sync"))]
@@ -44,8 +71,11 @@ use crate::tempfile::{SharedRepository, fs};
 /// # Behavior to know about
 ///
 /// - **Nothing is discovered.** The caller passes the paths, the hash
-///   algorithm and the settings. Linked work trees, whose objects are in
-///   another directory, cannot be opened.
+///   algorithm and the settings.
+/// - **New values of refs are checked, before anything else.** Each object
+///   must exist, and `HEAD` and branches need a commit. Contents are not
+///   checked against the ID. Updates made directly on [`Self::refs`] skip
+///   these checks.
 /// - **Contents are not converted.** Line endings, filters and `ident` need
 ///   git's `convert` and `attr`, which are not ported. If a
 ///   `.gitattributes` file in the work tree or `info/attributes` could
@@ -59,9 +89,11 @@ use crate::tempfile::{SharedRepository, fs};
 /// - **Submodules with a repository are not supported.** Adding one fails
 ///   with [`io::ErrorKind::Unsupported`], and refreshing reports it as
 ///   changed.
-/// - The limits of [`FileStore`] apply.
-pub struct Repository {
-    store: FileStore,
+/// - The limits of [`FileStore`] and [`FileRefStore`] apply to
+///   repositories from [`Repository::open`].
+pub struct Repository<O = FileStore, R = FileRefStore> {
+    objects: O,
+    refs: R,
     git_dir: PathBuf,
     index_file: PathBuf,
     worktree: PathBuf,
@@ -69,30 +101,124 @@ pub struct Repository {
 }
 
 impl Repository {
-    /// Open a repository whose layout is known.
+    /// Open a repository with git's usual files, whose layout is known.
     ///
     /// * `git_dir`: the git directory, usually `.git`, with `objects` in it.
     /// * `worktree`: the top of the work tree.
     /// * `algo`: the hash algorithm, from `extensions.objectFormat`.
     /// * `config`: the settings the index uses.
+    /// * `refs`: the settings for refs and reflogs.
     ///
-    /// Fails if one of the directories does not exist. The index may be
-    /// missing, as in a new repository.
+    /// Fails if one of the directories does not exist, and with
+    /// [`io::ErrorKind::Unsupported`] for a linked work tree or refs in
+    /// `reftable` format. The index may be missing, as in a new repository.
     #[maybe_async::maybe_async]
     pub async fn open(
         git_dir: &Path,
         worktree: &Path,
         algo: HashAlgo,
         config: IndexConfig,
+        refs: FileRefOptions,
     ) -> io::Result<Self> {
+        // The refs first: they tell a linked work tree, which has no objects.
+        let refs = FileRefStore::open(git_dir, algo, refs).await?;
+        let objects = FileStore::open(&refs.git_dir().join("objects"), algo).await?;
+        Self::with_stores(git_dir, worktree, config, objects, refs).await
+    }
+}
+
+impl<O: ObjectStore, R: RefStore> Repository<O, R> {
+    /// Join stores of any kind with an index and a work tree on disk.
+    ///
+    /// * `git_dir`: the directory of the index and `info/attributes`.
+    /// * `worktree`: the top of the work tree.
+    /// * `config`: the settings the index uses.
+    /// * `objects`: the object store.
+    /// * `refs`: the ref store.
+    ///
+    /// Fails if one of the directories does not exist, and with
+    /// [`io::ErrorKind::InvalidInput`] if the stores use different hash
+    /// algorithms.
+    #[maybe_async::maybe_async]
+    pub async fn with_stores(
+        git_dir: &Path,
+        worktree: &Path,
+        config: IndexConfig,
+        objects: O,
+        refs: R,
+    ) -> io::Result<Self> {
+        if objects.hash_algo() != refs.hash_algo() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the objects and the refs use different hash algorithms",
+            ));
+        }
         let git_dir = fs::canonicalize(git_dir).await?;
         Ok(Self {
-            store: FileStore::open(&git_dir.join("objects"), algo).await?,
+            objects,
+            refs,
             index_file: git_dir.join("index"),
             git_dir,
             worktree: fs::canonicalize(worktree).await?,
             config,
         })
+    }
+
+    /// The hash algorithm of both stores.
+    pub fn hash_algo(&self) -> HashAlgo {
+        self.objects.hash_algo()
+    }
+
+    /// `ref_transaction_update`: whether a ref may get its new value.
+    #[maybe_async::maybe_async]
+    async fn check_new_value(&self, update: &RefUpdate) -> Result<(), RefError> {
+        let Change::Set(RefValue::Id(oid)) = update.change else {
+            return Ok(());
+        };
+        if oid.is_null() || oid.hash_algo() != Some(self.hash_algo()) {
+            // No value at all, which the ref store refuses.
+            return Ok(());
+        }
+        let name = || update.name.clone();
+        match self.objects.read_object(&oid).await {
+            Ok(Some((ObjectType::Commit, _))) => Ok(()),
+            Ok(Some(_)) if self.is_branch(update).await => {
+                Err(RefError::NotCommit { name: name(), oid })
+            }
+            Ok(Some(_)) => Ok(()),
+            Ok(None) => Err(RefError::MissingObject { name: name(), oid }),
+            Err(error) => Err(RefError::Object {
+                name: name(),
+                oid,
+                error,
+            }),
+        }
+    }
+
+    /// `is_branch`. Unlike git's, it also notices a symbolic ref to a
+    /// branch.
+    #[maybe_async::maybe_async]
+    async fn is_branch(&self, update: &RefUpdate) -> bool {
+        let is_branch = |name: &[u8]| name == b"HEAD" || name.starts_with(b"refs/heads/");
+        if is_branch(&update.name) || !update.follow {
+            return is_branch(&update.name);
+        }
+        // The ref store reports what is wrong with a ref that has no end.
+        let target = resolve_ref(&self.refs, &update.name).await;
+        target.is_ok_and(|target| is_branch(&target.name))
+    }
+}
+
+impl<O, R> Repository<O, R> {
+    /// The object store.
+    pub fn objects(&self) -> &O {
+        &self.objects
+    }
+
+    /// The ref store. Its updates do not check objects; use
+    /// [`RefStore::update_refs`] of the repository for that.
+    pub fn refs(&self) -> &R {
+        &self.refs
     }
 
     /// The git directory, absolute and without symbolic links.
@@ -135,26 +261,61 @@ async fn exists(path: &Path) -> io::Result<bool> {
 }
 
 #[maybe_async::maybe_async(AFIT)]
-impl ObjectStore for Repository {
+impl<O: ObjectStore, R: RefStore> ObjectStore for Repository<O, R> {
     fn hash_algo(&self) -> HashAlgo {
-        self.store.hash_algo()
+        self.objects.hash_algo()
     }
 
     async fn has_object(&self, oid: &ObjectId) -> io::Result<bool> {
-        self.store.has_object(oid).await
+        self.objects.has_object(oid).await
     }
 
     async fn read_object(&self, oid: &ObjectId) -> io::Result<Option<(ObjectType, Vec<u8>)>> {
-        self.store.read_object(oid).await
+        self.objects.read_object(oid).await
     }
 
     async fn write_object(&self, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {
-        self.store.write_object(kind, data).await
+        self.objects.write_object(kind, data).await
+    }
+
+    fn has_promisor_remote(&self) -> bool {
+        self.objects.has_promisor_remote()
+    }
+
+    fn is_replaced(&self, oid: &ObjectId) -> bool {
+        self.objects.is_replaced(oid)
     }
 }
 
 #[maybe_async::maybe_async(AFIT)]
-impl IndexRepository for Repository {
+impl<O: ObjectStore, R: RefStore> RefStore for Repository<O, R> {
+    fn hash_algo(&self) -> HashAlgo {
+        self.refs.hash_algo()
+    }
+
+    async fn read_ref(&self, name: &[u8]) -> Result<Option<RefValue>, RefError> {
+        self.refs.read_ref(name).await
+    }
+
+    async fn list_refs(&self, prefix: &[u8]) -> Result<RefList, RefError> {
+        self.refs.list_refs(prefix).await
+    }
+
+    /// Checks the new objects first, then leaves the rest to the ref store.
+    async fn update_refs(&self, updates: &[RefUpdate]) -> Result<(), RefError> {
+        for update in updates {
+            self.check_new_value(update).await?;
+        }
+        self.refs.update_refs(updates).await
+    }
+
+    async fn read_reflog(&self, name: &[u8]) -> Result<Option<Vec<ReflogEntry>>, RefError> {
+        self.refs.read_reflog(name).await
+    }
+}
+
+#[maybe_async::maybe_async(AFIT)]
+impl<O: ObjectStore, R: RefStore> IndexRepository for Repository<O, R> {
     fn index_config(&self) -> &IndexConfig {
         &self.config
     }
@@ -191,7 +352,7 @@ impl IndexRepository for Repository {
     }
 }
 
-impl LockRepository for Repository {
+impl<O, R> LockRepository for Repository<O, R> {
     fn index_file(&self) -> &Path {
         &self.index_file
     }
