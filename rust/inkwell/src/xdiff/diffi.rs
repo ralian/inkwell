@@ -3,19 +3,21 @@
 //!
 //! [`do_diff`] marks which lines of each file are changed,
 //! [`change_compact`] moves groups of changed lines to where they read
-//! best, and [`build_script`] lists the changes.
+//! best, and [`build_script`] lists the changes. [`diff`] does all of that
+//! and writes the hunks; [`diff_hunks`] reports only their ranges.
 
 use std::ops::{Index, IndexMut};
 
 use crate::ctype::is_space;
 
+use super::emit::{EmitConf, emit_diff, get_hunk};
 use super::histogram::do_histogram_diff;
 use super::patience::do_patience_diff;
 use super::prepare::prepare_env;
-use super::utils::{blankline, bogosqrt};
+use super::utils::{Emit, blankline, bogosqrt};
 use super::{
-    Change, DIFF_ALGORITHM_MASK, Env, Error, File, HISTOGRAM_DIFF, INDENT_HEURISTIC, NEED_MINIMAL,
-    PATIENCE_DIFF, Params, diff_alg,
+    Change, DIFF_ALGORITHM_MASK, Env, Error, File, HISTOGRAM_DIFF, IGNORE_BLANK_LINES,
+    INDENT_HEURISTIC, NEED_MINIMAL, PATIENCE_DIFF, Params, diff_alg,
 };
 
 const MAX_COST_MIN: isize = 256;
@@ -813,4 +815,105 @@ pub fn mark_ignorable_regex(script: &mut [Change], env: &Env, params: &Params) {
             params.ignore_regex.iter().any(|f| f(line))
         });
     }
+}
+
+/// Why [`diff`] or [`diff_hunks`] failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DiffError<E> {
+    /// The diff itself failed.
+    Diff(Error),
+    /// The output callback failed.
+    Emit(E),
+}
+
+impl<E: std::fmt::Display> std::fmt::Display for DiffError<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            DiffError::Diff(e) => e.fmt(f),
+            DiffError::Emit(e) => e.fmt(f),
+        }
+    }
+}
+
+impl<E: std::fmt::Debug + std::fmt::Display> std::error::Error for DiffError<E> {}
+
+/// Diff, slide the changes into place, and mark the ignorable ones: the
+/// part of `xdl_diff` before the output.
+fn script<'a>(
+    data1: &'a [u8],
+    data2: &'a [u8],
+    params: &Params,
+) -> Result<(Env<'a>, Vec<Change>), Error> {
+    let mut env = do_diff(data1, data2, params)?;
+    let Env { file1, file2 } = &mut env;
+    change_compact(file1, file2, params.flags);
+    change_compact(file2, file1, params.flags);
+    let mut script = build_script(&env);
+    if params.flags & IGNORE_BLANK_LINES != 0 {
+        mark_ignorable_lines(&mut script, &env, params.flags);
+    }
+    if !params.ignore_regex.is_empty() {
+        mark_ignorable_regex(&mut script, &env, params);
+    }
+    Ok((env, script))
+}
+
+/// Diff two files and write the result as unified diff hunks to `ecb`
+/// (`xdl_diff` with no `hunk_func`).
+///
+/// # Arguments
+///
+/// * `data1`: the old file.
+/// * `data2`: the new file.
+/// * `params`: how to diff.
+/// * `conf`: how to write the hunks.
+/// * `ecb`: where they go.
+///
+/// # Errors
+///
+/// [`DiffError::Diff`] if the diff fails, [`DiffError::Emit`] with the first
+/// error from `ecb`.
+pub fn diff<E: Emit + ?Sized>(
+    data1: &[u8],
+    data2: &[u8],
+    params: &Params,
+    conf: &EmitConf,
+    ecb: &mut E,
+) -> Result<(), DiffError<E::Error>> {
+    let (env, script) = script(data1, data2, params).map_err(DiffError::Diff)?;
+    emit_diff(&env, &script, ecb, conf).map_err(DiffError::Emit)
+}
+
+/// Diff two files and pass the range of each hunk to `hunk_func`, as
+/// `(start1, count1, start2, count2)` with lines counted from 0, without
+/// context (`xdl_diff` with a `hunk_func`, `xdl_call_hunk_func`).
+///
+/// # Arguments
+///
+/// * `data1`: the old file.
+/// * `data2`: the new file.
+/// * `params`: how to diff.
+/// * `conf`: the context lengths, which decide what joins into a hunk.
+/// * `hunk_func`: gets each hunk.
+///
+/// # Errors
+///
+/// [`DiffError::Diff`] if the diff fails, [`DiffError::Emit`] with the first
+/// error from `hunk_func`.
+pub fn diff_hunks<E>(
+    data1: &[u8],
+    data2: &[u8],
+    params: &Params,
+    conf: &EmitConf,
+    mut hunk_func: impl FnMut(isize, isize, isize, isize) -> Result<(), E>,
+) -> Result<(), DiffError<E>> {
+    let (_, script) = script(data1, data2, params).map_err(DiffError::Diff)?;
+    let mut next = 0;
+    while let Some((first, last)) = get_hunk(&script, next, conf) {
+        let (a, z) = (&script[first], &script[last]);
+        hunk_func(a.i1, z.i1 + z.chg1 - a.i1, a.i2, z.i2 + z.chg2 - a.i2)
+            .map_err(DiffError::Emit)?;
+        next = last + 1;
+    }
+    Ok(())
 }

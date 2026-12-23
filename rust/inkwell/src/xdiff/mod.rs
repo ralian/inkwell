@@ -3,11 +3,13 @@
 //!
 //! The submodules follow git's files: [`utils`] is `xutils.c`,
 //! [`prepare`] is `xprepare.c`, [`diffi`] is `xdiffi.c`, [`patience`] is
-//! `xpatience.c` and [`histogram`] is `xhistogram.c`. The types from
+//! `xpatience.c`, [`histogram`] is `xhistogram.c` and [`emit`] is
+//! `xemit.c`. [`diffi::diff`] is the entry point (`xdl_diff`). The types from
 //! `xtypes.h` are here. `plan/xdiff.md` lists the correspondence and what
 //! replaces git's allocation helpers.
 
 pub mod diffi;
+pub mod emit;
 pub mod histogram;
 pub mod patience;
 pub mod prepare;

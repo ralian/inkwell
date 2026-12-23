@@ -14,6 +14,7 @@ by file, one submodule per C file:
 | `xdiffi.c`, `xdiffi.h` | `xdiff::diffi` | Myers' diff, sliding changes, the edit script |
 | `xpatience.c` | `xdiff::patience` | patience diff |
 | `xhistogram.c` | `xdiff::histogram` | histogram diff |
+| `xemit.c`, `xemit.h` | `xdiff::emit` | unified diff hunks |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -168,7 +169,8 @@ of `xdl_change_compact` taken, counted once with temporary prints.
 | `xdl_fall_back_diff` (`xutils.c`) | `diffi::fall_back_diff` (crate-private) |
 
 `xdl_diff` and `xdl_call_hunk_func` need `xdl_get_hunk` and
-`xdl_emit_diff` from `xemit.c`, so they come with that port. `do_diff` returns
+`xdl_emit_diff` from `xemit.c`, so they were ported with it (see `xemit`).
+`do_diff` returns
 `Result<Env, xdiff::Error>`: histogram diff can fail (see below).
 `change_compact` already does the histogram re-diff, which is a Myers diff.
 
@@ -281,3 +283,54 @@ Where Rust differs from git:
 - `fall_back_diff` no longer goes through `do_diff`: its flags never
   select an algorithm, so it prepares the ranges and runs Myers' diff
   itself and cannot fail.
+
+## `xemit`
+
+`rust/inkwell/tests/xdiff_emit.rs` runs `xdl_diff` and `diffi::diff` or
+`diffi::diff_hunks` on 6 000 pairs and compares every callback, in order.
+The pairs come from `file_pair`, `unique_pair`, and C-like files with
+function lines, blank lines and over-long lines. The settings vary:
+
+- the three algorithms and the indent heuristic;
+- `IGNORE_BLANK_LINES`, the ignore regex, and `-w`;
+- context lengths 0 to 5 and inter-hunk context 0 to 4;
+- `FUNCNAMES`, `FUNCCONTEXT` and `NO_HUNK_HDR`;
+- the default function finder and a custom one;
+- three outputs: formatted header lines, `out_hunk`, and `hunk_func`.
+
+With temporary prints, the test was seen to take every `goto` of
+`xdl_emit_diff`: an appended whole function, ignored changes shown after
+all, and joining the next change. It also took every branch of
+`xdl_get_hunk` for ignored changes, a function name kept from an earlier
+hunk, and one cut to 80 bytes.
+
+| Git | Rust |
+|---|---|
+| `xdemitconf_t` | `emit::EmitConf` (`ctxlen`, `interhunkctxlen`, `flags`, `find_func`) |
+| `XDL_EMIT_FUNCNAMES`, `XDL_EMIT_NO_HUNK_HDR`, `XDL_EMIT_FUNCCONTEXT` | `emit::FUNCNAMES`, `emit::NO_HUNK_HDR`, `emit::FUNCCONTEXT` |
+| `find_func_t`, `find_func_priv` | `emit::FindFunc`, `&dyn Fn(&[u8], &mut [u8]) -> Option<usize>` (a closure carries its own data) |
+| `xdl_get_hunk(&xscr, xecfg)` | `emit::get_hunk(script, start, conf) -> Option<(first, last)>` |
+| `xdl_emit_diff` | `emit::emit_diff` |
+| `def_ff`, `match_func_rec`, `is_func_rec`, `get_func_line`, `is_empty_rec`, `xdl_emit_record` | private functions of the same names |
+| `struct func_line` | private `FuncLine` |
+| `xdl_diff` with `hunk_func == NULL` | `diffi::diff(data1, data2, params, conf, ecb)` |
+| `xdl_diff` with a `hunk_func`, `xdl_call_hunk_func` | `diffi::diff_hunks(data1, data2, params, conf, hunk_func)` |
+| `xdl_diff` returning -1 | `Err(DiffError::Diff(_))` or `Err(DiffError::Emit(_))` |
+
+Kept from git:
+
+- The function name of a hunk header is the nearest function line above
+  the hunk, searched back only to the previous hunk's start. If none is
+  found, the previous hunk's name stays.
+- The name goes through an 80-byte buffer, and the default finder trims
+  trailing whitespace after cutting the line to fit.
+- `is_func_rec` calls the finder with a one-byte buffer, so a custom
+  finder sees the same buffer sizes as in git.
+- Context lengths are checked, and a negative one panics where git calls
+  `BUG`. `2 * ctxlen + interhunkctxlen` saturates.
+
+Where Rust differs from git:
+
+- The two kinds of `xdl_diff` output are two functions, `diff` taking an
+  `Emit` and `diff_hunks` taking a closure, instead of one function that
+  checks whether `hunk_func` is set.
