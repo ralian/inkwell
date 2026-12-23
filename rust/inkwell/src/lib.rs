@@ -20,3 +20,4 @@ pub mod pool;
 pub mod string_list;
 pub mod tr2_tbuf;
 pub mod varint;
+pub mod wildmatch;
