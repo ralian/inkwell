@@ -141,6 +141,34 @@ equality and subset checks see both answers.
 - `to_ewah` stops at the last non-zero word, so trailing zero words do not
   count towards the bit size.
 
+## `ewah/ewah_io.c`
+
+The on-disk form, shared with JGit: a 4-byte bit size, a 4-byte word count
+N, N 8-byte words, and the 4-byte index of the last marker word, all
+big-endian. `rust/inkwell/tests/ewah_io.rs` checks that Rust writes exactly
+git's bytes for 84 bitmaps, and that git's reader gives the same bitmap,
+byte count or error as `EwahBitmap::read` for complete, padded and
+truncated input.
+
+| Git | Rust |
+|---|---|
+| `ewah_serialize_to(self, write_fun, data)` | `EwahBitmap::serialize_to(&mut impl io::Write)`, `io::Result<usize>` |
+| `ewah_serialize_strbuf` | `EwahBitmap::serialize_into(&mut Vec<u8>)` |
+| `ewah_read_mmap(self, map, len)` | `EwahBitmap::read(&[u8])`, returning `Option<(EwahBitmap, usize)>` |
+| `htonl`, `htonll`, `get_be32`, `ntohll` | `to_be_bytes`, `from_be_bytes` |
+| 2048-word staging buffer | not needed: each word is written as it is converted |
+
+Kept from git: the bit size, word count and marker index are written as
+32-bit values, so larger values keep only their low 32 bits.
+
+> [!NOTE]
+> **`read` rejects input that git accepts.** Git's reader trusts the words
+> and the marker index, and a bad one makes later operations read or write
+> out of bounds. `read` returns `None` unless there is at least one word,
+> the literal counts end exactly at the last word, and the marker index is
+> the last marker word. Git always writes bitmaps like that; the tests
+> check that every bitmap git writes is accepted.
+
 ### Not tested
 
 A single marker holds up to 2³¹ − 1 literal words. Reaching that limit

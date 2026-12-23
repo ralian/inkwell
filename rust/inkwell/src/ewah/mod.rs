@@ -11,12 +11,14 @@
 //! |---|---|
 //! | `ewah/ewah_bitmap.c` | [`EwahBitmap`]: the compressed bitmap |
 //! | `ewah/bitmap.c` | [`Bitmap`]: the plain bitmap, and conversions to and from [`EwahBitmap`] |
+//! | `ewah/ewah_io.c` | [`ewah_io`]: [`EwahBitmap::serialize_to`] and [`EwahBitmap::read`], the on-disk form shared with JGit |
 //! | `ewah/ewok_rlw.h`, `ewah/ewah_rlw.c` | [`ewah_rlw`]: marker words, and [`ewah_rlw::RlwIterator`], which walks a bitmap a group at a time |
 //!
 //! `plan/ewah.md` maps every C function to its Rust replacement.
 
 pub mod bitmap;
 pub mod ewah_bitmap;
+pub mod ewah_io;
 pub mod ewah_rlw;
 
 pub use bitmap::Bitmap;
