@@ -18,19 +18,21 @@ first.
 | `sha1` | 0.11 | plain SHA-1 (`block-sha1/sha1`); see `plan/block-sha1.md` | SHA-NI on x86/x86_64 and the AArch64 SHA-2 extension, selected at runtime with `cpufeatures`; otherwise the portable software backend |
 | `sha2` | 0.11 | SHA-256 (`sha256/block/sha256`, libgit2 builtin SHA-256); see `plan/sha256.md` | SHA-NI on x86/x86_64 and the AArch64 SHA-2 extension, selected at runtime with `cpufeatures`; otherwise the portable software backend |
 | `zlib-rs` | 0.6 | `git-zlib`; see `plan/git-zlib.md` | Adler-32 (AVX2 / NEON / wasm simd128), CRC-32 (`pclmulqdq` / AArch64 CRC), selected at runtime |
+| `regex` | 1.13 | git and libgit2 regular expressions; see `plan/regexp.md` | Literal prefilters (`memchr`, Teddy / Aho-Corasick) and SIMD-capable automata inside the crate |
 
 `inkwell` itself still has no `unsafe` and no `std::arch` code. The crates
 above keep their own SIMD behind runtime detection.
 
-Suggested later, not dependencies yet: `memchr`, `aho-corasick`, `regex`,
-`simdutf8`, `icu_properties`. UTF-8 iteration is a standard-library job, not
-an ICU job; see `plan/utf8.md`.
+Suggested later, not dependencies yet: `aho-corasick` as a direct
+dependency (`regex` already pulls it in), `simdutf8`, `icu_properties`.
+`memchr` is already in the lockfile through `regex`. UTF-8 iteration is a
+standard-library job, not an ICU job; see `plan/utf8.md`.
 
 ## How to add SIMD, in order of preference
 
 1. **Use a crate that already does it.** Already in use: `sha1`, `sha2`,
-   `zlib-rs`. Still candidates: `memchr`, `aho-corasick`, `regex`,
-   `simdutf8`. No `unsafe` in `inkwell`.
+   `zlib-rs`, `regex`. Still candidates: `aho-corasick`, `simdutf8`.
+   No `unsafe` in `inkwell`.
 2. **Write code that LLVM auto-vectorizes**: fixed-size chunks
    (`as_chunks`, `chunks_exact`), no early exit inside the chunk, then a
    scalar tail. Check the result in the assembly (`cargo asm` or Compiler
@@ -110,7 +112,7 @@ small inputs.
 | `utf8`, libgit2 `src/util/utf8` | 1, 0 | Do not reimplement UTF-8 iteration and do not take ICU for it. Decode with `std::str::from_utf8` / `char` decoding, then apply git's and libgit2's extra noncharacter checks (`plan/utf8.md`). Validation of a whole buffer can use `from_utf8`, or `simdutf8` if it shows up in profiles. Display width stays scalar. Git's `unicode-width.h` tables can be replaced by `icu_properties` (`EastAsianWidth`, `GeneralCategory`) only after a check against `git_wcwidth`; that is property lookup, not iteration. |
 | `hex` (`oid_to_hex`, `hash_to_hex`) | 3 | Called once per object in `rev-list`, `ls-tree` and `cat-file --batch` output. A SIMD hex encoder (or the `faster-hex` crate) could help those commands. Low priority: 20–32 bytes each. |
 | `pack-bitmap`, `pack-bitmap-write`, `pseudo-merge` | 3–4 | Use the `Bitmap` operations above; the popcount and chunked-compare changes carry over with no extra work. |
-| `grep`, `diffcore-pickaxe` | 3–4 | Use the `regex` / `memchr::memmem` crates, which are already SIMD. |
+| `grep`, `diffcore-pickaxe` | 3–4 | Use the `regex` crate (`plan/regexp.md`). Literal `-S` pickaxe can use `memchr::memmem`. Both are already SIMD. |
 
 Everything else in the later levels (refs, reftable, config, the object
 database, revision walking) is pointer chasing, parsing or I/O, where SIMD

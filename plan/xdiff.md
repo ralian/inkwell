@@ -194,9 +194,10 @@ Where Rust differs from git:
 - The lines' classes are copied in `reference_index` order before the
   search, instead of going through `reference_index` on each comparison.
 - A broken group sync, which git reports with `BUG`, panics.
-- `ignore_regex` takes predicates, so callers choose the regex engine.
-  Git compiles `-I` patterns with `REG_EXTENDED | REG_NEWLINE` and
-  matches each line with its newline.
+- `ignore_regex` takes predicates. Callers that implement `-I` compile
+  those patterns with the `regex` crate (`plan/regexp.md`). Git compiles
+  `-I` patterns with `REG_EXTENDED | REG_NEWLINE` and matches each line
+  with its newline.
 
 ## `xpatience`
 

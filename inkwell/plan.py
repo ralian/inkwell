@@ -134,6 +134,11 @@ SHA1DC is collision-detecting SHA-1 and does not match plain SHA-1. The
 standard library has no SHA1DC, so those hash translation units stay in the
 conversion lists.
 
+Regular expressions are the `regex` crate (git POSIX / PCRE2 callers and
+libgit2 `src/util/regexp`). See `plan/regexp.md`. The crate is not POSIX
+BRE, POSIX ERE, or PCRE, so each converted caller is checked against the C
+engine.
+
 | C type | Rust |
 |---|---|
 | git `hashmap`, `khash`, `strmap`, `strintmap`, `oidmap`; libgit2 `GIT_HASHMAP_*` | `HashMap` |
