@@ -3,7 +3,7 @@ requires = ["maturin>=1.16,<2"]
 build-backend = "maturin"
 
 [project]
-name = "pyre"
+name = "inkwell"
 version = "0.1"
 description = "Source-structure analysis for git and libgit2"
 readme = "README.md"
@@ -11,13 +11,13 @@ requires-python = ">=3.9"
 dependencies = []
 
 [project.scripts]
-pyre-tu-graph = "pyre.tu_graph:main"
+inkwell-tu-graph = "inkwell.tu_graph:main"
 
 [tool.maturin]
 manifest-path = "rust/Cargo.toml"
 python-source = "."
-python-packages = ["pyre"]
-module-name = "pyre._native"
+python-packages = ["inkwell"]
+module-name = "inkwell._native"
 include = [{ path = "rust/Cargo.lock", format = "sdist" }]
 
 [tool.uv]

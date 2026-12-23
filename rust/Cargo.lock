@@ -16,6 +16,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkwell_native"
+version = "0.1.0"
+dependencies = [
+ "pyo3",
+]
+
+[[package]]
 name = "layout_check"
 version = "0.1.0"
 
@@ -101,13 +108,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "pyre_native"
-version = "0.1.0"
-dependencies = [
- "pyo3",
 ]
 
 [[package]]

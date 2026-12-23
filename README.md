@@ -7,7 +7,7 @@ The `git/` and `libgit2/` source trees are expected in the repository root
 
 ## Translation-unit graphs
 
-`pyre-tu-graph` (or `uv run python -m pyre`) emits a Graphviz DOT graph whose nodes
+`inkwell-tu-graph` (or `uv run python -m inkwell`) emits a Graphviz DOT graph whose nodes
 are translation units (`foo.c` + `foo.h`) and whose edges are direct
 `#include` dependencies, clustered by directory. The git graph leaves out
 the command-line interface (`builtin/` and the standalone programs), and the
@@ -23,7 +23,7 @@ git and libgit2 graphs: `pkt-line`, `sideband`, protocol negotiation,
 ```sh
 uv sync
 
-uv run pyre-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
+uv run inkwell-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
     --exclude compat --exclude Documentation --exclude tools \
     --exclude compiler-tricks \
     --exclude builtin \
@@ -34,7 +34,7 @@ uv run pyre-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
     --exclude walker --exclude credential \
     --name git -o graphs/git.dot
 
-uv run pyre-tu-graph libgit2 --src src --exclude src/cli \
+uv run inkwell-tu-graph libgit2 --src src --exclude src/cli \
     --exclude src/libgit2/transports/http \
     --exclude src/libgit2/transports/httpclient \
     --exclude src/libgit2/transports/httpparser \
@@ -52,18 +52,18 @@ uv run pyre-tu-graph libgit2 --src src --exclude src/cli \
     --exclude src/libgit2/streams/stransport \
     -I src/libgit2 -I src/util -I include --name libgit2 -o graphs/libgit2.dot
 
-uv run python -m pyre.webserver_graph -o graphs/webserver.dot
+uv run python -m inkwell.webserver_graph -o graphs/webserver.dot
 ```
 
 ## Native (Rust) components
 
 Rust code lives in the `rust/` crate and is built with [maturin] and [PyO3]
-into the extension module `pyre._native`. A Rust toolchain is required.
+into the extension module `inkwell._native`. A Rust toolchain is required.
 `uv sync` rebuilds the extension whenever files under `rust/` change.
 
 ```sh
 uv sync
-uv run python -c "import pyre._native as n; print(n.VERSION)"
+uv run python -c "import inkwell._native as n; print(n.VERSION)"
 ```
 
 [maturin]: https://www.maturin.rs

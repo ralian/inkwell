@@ -1,4 +1,4 @@
-//! Native (Rust) components of Pyre, exposed to Python as `pyre._native`.
+//! Native (Rust) components of Pyre, exposed to Python as `inkwell._native`.
 
 use pyo3::prelude::*;
 

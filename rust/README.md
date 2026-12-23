@@ -5,7 +5,7 @@ the git and libgit2 conversions, and the Python extension module.
 
 | Crate | Path | What it is |
 |---|---|---|
-| `pyre_native` | `rust/` (`src/`) | PyO3 extension, built by maturin as `pyre._native` |
+| `inkwell_native` | `rust/` (`src/`) | PyO3 extension, built by maturin as `inkwell._native` |
 | `inkwell-vcs` | `rust/inkwell` | Types needed for git and libgit2; imported as `inkwell` |
 | `layout_check` | `rust/layout-check` | Test helper: checks Rust layouts against a C compiler |
 

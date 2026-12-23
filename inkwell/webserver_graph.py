@@ -9,7 +9,7 @@ import os
 import sys
 from collections import defaultdict
 
-from pyre.tu_graph import INCLUDE_RE, resolve, scan
+from inkwell.tu_graph import INCLUDE_RE, resolve, scan
 
 GIT_EXCLUDES = [
     "t",
