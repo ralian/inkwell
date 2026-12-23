@@ -12,7 +12,7 @@ run = [
 ]
 
 [tasks.check]
-description = "Run all lints (rustfmt and clippy)"
+description = "Run all lints and type checks (Rust and Python)"
 depends = ["check:*"]
 
 [tasks."check:fmt"]
@@ -29,6 +29,17 @@ run = [
     "cargo clippy --locked --workspace --all-targets -- -D warnings",
     "cargo clippy --locked -p inkwell-vcs --no-default-features --features async --all-targets -- -D warnings",
 ]
+
+[tasks."check:ruff"]
+description = "Lint the Python code and check its formatting"
+run = [
+    "uv run --locked ruff check",
+    "uv run --locked ruff format --check",
+]
+
+[tasks."check:ty"]
+description = "Type-check the Python code"
+run = "uv run --locked ty check"
 
 [tasks.test-python]
 description = "Rebuild the extension if needed and run the Python tests"

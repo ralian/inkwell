@@ -86,7 +86,7 @@ def test_object_id_rejects_bad_hex(text):
 
 def test_object_id_is_immutable():
     with pytest.raises(AttributeError):
-        ObjectId(HashAlgo.SHA1, bytes(20)).algo = HashAlgo.SHA256
+        ObjectId(HashAlgo.SHA1, bytes(20)).algo = HashAlgo.SHA256  # ty: ignore[invalid-assignment]
 
 
 @pytest.mark.parametrize("data", [b"", b"a\0b", b"x" * 100_000], ids=len)
@@ -130,7 +130,7 @@ def test_object_store_subclass(algo):
 
 def test_object_store_is_abstract():
     with pytest.raises(TypeError):
-        ObjectStore()
+        ObjectStore()  # ty: ignore[abstract-class-instantiation]
 
 
 def public_api():

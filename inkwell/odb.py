@@ -7,7 +7,6 @@ The types and :func:`hash_object` are implemented in Rust, in
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Optional, Tuple
 
 from inkwell._native import HashAlgo, ObjectId, ObjectType, hash_object
 
@@ -43,7 +42,7 @@ class ObjectStore(ABC):
         """
 
     @abstractmethod
-    def read_object(self, oid: ObjectId) -> Optional[Tuple[ObjectType, bytes]]:
+    def read_object(self, oid: ObjectId) -> tuple[ObjectType, bytes] | None:
         """Read an object.
 
         Args:

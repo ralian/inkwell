@@ -20,27 +20,31 @@ PROJECTS: list[tuple[str, str, str]] = [
 # Components whose C implementation is a standard-library collection or a
 # matching algorithm. They are omitted from the conversion lists.
 STDLIB_COMPONENTS: dict[str, frozenset[str]] = {
-    "Git": frozenset({
-        "cbtree",
-        "hashmap",
-        "oid-array",
-        "oidmap",
-        "oidset",
-        "oidtree",
-        "prio-queue",
-        "stable-qsort",
-        "string-list",
-        "strmap",
-        "strvec",
-    }),
-    "libgit2": frozenset({
-        "src/libgit2/index_map",
-        "src/libgit2/oidarray",
-        "src/libgit2/strarray",
-        "src/util/pqueue",
-        "src/util/tsort",
-        "src/util/vector",
-    }),
+    "Git": frozenset(
+        {
+            "cbtree",
+            "hashmap",
+            "oid-array",
+            "oidmap",
+            "oidset",
+            "oidtree",
+            "prio-queue",
+            "stable-qsort",
+            "string-list",
+            "strmap",
+            "strvec",
+        }
+    ),
+    "libgit2": frozenset(
+        {
+            "src/libgit2/index_map",
+            "src/libgit2/oidarray",
+            "src/libgit2/strarray",
+            "src/util/pqueue",
+            "src/util/tsort",
+            "src/util/vector",
+        }
+    ),
 }
 
 INTRO = """\
@@ -383,10 +387,12 @@ def main() -> None:
         kept_nodes, kept_edges = without_stdlib(nodes, edges, STDLIB_COMPONENTS[title])
         loaded[title] = (kept_nodes, kept_edges, prefix)
     out = [INTRO, MAPPING]
-    out += data_structures({
-        title: component_levels(nodes, edges)
-        for title, (nodes, edges, _) in loaded.items()
-    })
+    out += data_structures(
+        {
+            title: component_levels(nodes, edges)
+            for title, (nodes, edges, _) in loaded.items()
+        }
+    )
     for title, _, prefix in PROJECTS:
         nodes, edges, _ = loaded[title]
         out += section(title, nodes, edges, prefix)

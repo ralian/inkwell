@@ -6,6 +6,7 @@ assigned a level: level 0 depends on nothing else in the graph, and level N
 depends only on components at levels < N. Converting level by level, lowest
 first, means every component's dependencies are already done.
 """
+
 import re
 from collections import defaultdict
 
