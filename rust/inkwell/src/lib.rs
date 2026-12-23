@@ -12,6 +12,7 @@ pub mod ctype;
 pub mod ewah;
 pub mod git_str;
 pub mod hash;
+pub mod hex_ll;
 pub mod mem_pool;
 pub mod oid;
 pub mod pool;
