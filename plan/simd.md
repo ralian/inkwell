@@ -9,11 +9,28 @@ without a benchmark that shows the scalar code is the bottleneck. There is no
 benchmark harness in `rust/` yet; adding one (`criterion` or `divan`) comes
 first.
 
+## Dependencies in use
+
+`rust/inkwell` currently depends on:
+
+| Crate | Version | Used for | SIMD |
+|---|---|---|---|
+| `sha1` | 0.11 | plain SHA-1 (`block-sha1/sha1`); see `plan/block-sha1.md` | SHA-NI on x86/x86_64 and the AArch64 SHA-2 extension, selected at runtime with `cpufeatures`; otherwise the portable software backend |
+| `sha2` | 0.11 | SHA-256 (`sha256/block/sha256`, libgit2 builtin SHA-256); see `plan/sha256.md` | SHA-NI on x86/x86_64 and the AArch64 SHA-2 extension, selected at runtime with `cpufeatures`; otherwise the portable software backend |
+| `zlib-rs` | 0.6 | `git-zlib`; see `plan/git-zlib.md` | Adler-32 (AVX2 / NEON / wasm simd128), CRC-32 (`pclmulqdq` / AArch64 CRC), selected at runtime |
+
+`inkwell` itself still has no `unsafe` and no `std::arch` code. The crates
+above keep their own SIMD behind runtime detection.
+
+Suggested later, not dependencies yet: `memchr`, `aho-corasick`, `regex`,
+`simdutf8`, `icu_properties`. UTF-8 iteration is a standard-library job, not
+an ICU job; see `plan/utf8.md`.
+
 ## How to add SIMD, in order of preference
 
-1. **Use a crate that already does it.** `memchr`, `sha1`/`sha2` (SHA-NI and
-   ARMv8 crypto with runtime detection), `zlib-rs`/`flate2`,
-   `aho-corasick`, `regex`, `simdutf8`. No `unsafe` in `inkwell`.
+1. **Use a crate that already does it.** Already in use: `sha1`, `sha2`,
+   `zlib-rs`. Still candidates: `memchr`, `aho-corasick`, `regex`,
+   `simdutf8`. No `unsafe` in `inkwell`.
 2. **Write code that LLVM auto-vectorizes**: fixed-size chunks
    (`as_chunks`, `chunks_exact`), no early exit inside the chunk, then a
    scalar tail. Check the result in the assembly (`cargo asm` or Compiler
@@ -48,6 +65,7 @@ path too.
 |---|---|---|---|
 | `Bitmap::is_empty`, `is_subset`, `PartialEq`, `PartialEq<EwahBitmap>` | `src/ewah/bitmap.rs` | `.all()` exits early, which stops vectorization. Fold over `as_chunks::<4>()` (OR or AND-NOT of each chunk, test once per chunk), then a scalar tail. | Bitmaps are usually a few thousand words; the early exit may be worth more than the vector width. `and_not` and `or` already auto-vectorize. |
 | `SpanCounts::new` | `src/diff/core.rs` | Find newlines with `memchr` instead of `split_inclusive`. | The hash per span is serial and the `HashMap` dominates. A bigger win is not allocating a `Cow::Owned` line for every CRLF line; do that before any SIMD. |
+| `xdiff::prepare`, `xdiff::utils` (`hash_record`) | `src/xdiff/prepare.rs`, `src/xdiff/utils.rs` | Split records with `memchr` for `\n`. `hash_record` is serial and stays scalar. | The current ports walk one byte at a time looking for `\n`. Worth it only if prepare shows up in profiles. |
 
 ### Not worth it
 
@@ -65,6 +83,8 @@ path too.
   auto-vectorizes with SSSE3, and the cost is I/O.
 - `checksum`: debug output only.
 - `sha1`, `sha2`: the crates already use the CPU's SHA instructions.
+- `zlib`: `zlib-rs` already uses SIMD Adler-32 and CRC-32. No intrinsics of
+  our own.
 
 ## Future components
 
@@ -72,10 +92,9 @@ path too.
 
 | Component | Idea |
 |---|---|
-| `git-zlib` | Use `zlib-rs` (or `flate2` with the `zlib-rs` backend), which already has SIMD Adler-32, CRC-32 and inflate. No intrinsics of our own. |
 | `kwset` | Replace with `aho-corasick`, which has a SIMD (Teddy) prefilter for small pattern sets. This replaces the algorithm rather than porting it, so `grep -F` match order and results must be checked against git. |
-| `xdiff/xprepare`, `xdiff/xutils` | Split records with `memchr` for `\n`. `xdl_hash_record` is serial and stays scalar. |
 | `sha1dc/sha1`, `sha1dc/ubc_check` | Not a candidate. Collision detection is serial per block; consider the `sha1-checked` crate instead of a port. |
+| `mem-pool`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf` | Not SIMD candidates. Allocation, signals, CPU counts, and timestamp formatting. |
 
 `diff-delta`'s `longest_match` above is the only level 0 hot loop we have
 found that SIMD clearly helps. `wildmatch`, `linear-assignment`, `parse`,
@@ -88,7 +107,7 @@ small inputs.
 |---|---|---|
 | `convert` (`gather_convert_stats`), libgit2 `src/util/str` (`git_str_gather_text_stats`), libgit2 `src/libgit2/crlf` | 3–4 | Counting CR, LF, CRLF, NUL and control bytes over a whole blob, run on `add` and `checkout` when text/eol attributes apply. Counting with `memchr`-style chunked compares (or the `bytecount` crate) avoids one branch per byte. The CRLF conversion itself can find CRs with `memchr`. |
 | `xdiff-interface` (`buffer_is_binary`), libgit2 `diff_file` binary check | 3 | Search the first 8000 bytes for NUL with `memchr`. |
-| `utf8`, libgit2 `src/util/utf8` | 1, 0 | Validation is `std::str::from_utf8`, or `simdutf8` if it shows up in profiles. Width calculation stays scalar. |
+| `utf8`, libgit2 `src/util/utf8` | 1, 0 | Do not reimplement UTF-8 iteration and do not take ICU for it. Decode with `std::str::from_utf8` / `char` decoding, then apply git's and libgit2's extra noncharacter checks (`plan/utf8.md`). Validation of a whole buffer can use `from_utf8`, or `simdutf8` if it shows up in profiles. Display width stays scalar. Git's `unicode-width.h` tables can be replaced by `icu_properties` (`EastAsianWidth`, `GeneralCategory`) only after a check against `git_wcwidth`; that is property lookup, not iteration. |
 | `hex` (`oid_to_hex`, `hash_to_hex`) | 3 | Called once per object in `rev-list`, `ls-tree` and `cat-file --batch` output. A SIMD hex encoder (or the `faster-hex` crate) could help those commands. Low priority: 20–32 bytes each. |
 | `pack-bitmap`, `pack-bitmap-write`, `pseudo-merge` | 3–4 | Use the `Bitmap` operations above; the popcount and chunked-compare changes carry over with no extra work. |
 | `grep`, `diffcore-pickaxe` | 3–4 | Use the `regex` / `memchr::memmem` crates, which are already SIMD. |
