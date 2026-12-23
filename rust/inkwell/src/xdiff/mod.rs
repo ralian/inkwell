@@ -1,11 +1,94 @@
 //! Line diffs and three-way merges, from git's `xdiff/` (LibXDiff by Davide
 //! Libenzi, as changed by git).
 //!
-//! The submodules follow git's files: [`utils`] is `xutils.c`.
+//! The submodules follow git's files: [`utils`] is `xutils.c` and
+//! [`prepare`] is `xprepare.c`. The types from `xtypes.h` are here.
 //! `plan/xdiff.md` lists the correspondence and what replaces git's
 //! allocation helpers.
 
+pub mod prepare;
 pub mod utils;
+
+/// One line of a file (`xrecord_t`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Record<'a> {
+    /// The line, with its newline if it has one.
+    pub line: &'a [u8],
+    /// Where the line starts in the file.
+    pub offset: usize,
+    /// The line's equivalence class (`minimal_perfect_hash`): lines of
+    /// either file that are equal under the diff's whitespace flags have
+    /// the same class, numbered from 0 in the order first seen.
+    pub class: usize,
+}
+
+/// One side of a diff (`xdfile_t`).
+#[derive(Clone, Debug)]
+pub struct File<'a> {
+    /// The whole file.
+    pub data: &'a [u8],
+    /// Its lines (`recs`, `nrec`).
+    pub recs: Vec<Record<'a>>,
+    /// The first line not in the common prefix of both files (`dstart`).
+    pub dstart: isize,
+    /// The last line not in the common suffix of both files (`dend`).
+    pub dend: isize,
+    /// Which lines are changed, with an unchanged entry before the first
+    /// line and after the last, as git's `changed[-1]` and
+    /// `changed[nrec]`.
+    changed: Vec<bool>,
+    /// The lines the diff algorithm compares, by index into
+    /// [`recs`](Self::recs) (`reference_index`, `nreff`): those not already
+    /// known to be changed.
+    pub reference_index: Vec<usize>,
+}
+
+impl<'a> File<'a> {
+    /// The number of lines (`nrec`).
+    pub fn nrec(&self) -> usize {
+        self.recs.len()
+    }
+
+    /// Whether line `i` is changed (`changed[i]`). Lines -1 and
+    /// [`nrec`](Self::nrec) are never changed.
+    ///
+    /// # Arguments
+    ///
+    /// * `i`: the line, from -1 to `nrec`.
+    pub fn changed(&self, i: isize) -> bool {
+        self.changed[(i + 1) as usize]
+    }
+
+    /// Mark line `i` as changed or not (`changed[i] = value`).
+    ///
+    /// # Arguments
+    ///
+    /// * `i`: the line, from 0 to `nrec - 1`.
+    /// * `value`: whether it is changed.
+    pub fn set_changed(&mut self, i: isize, value: bool) {
+        self.changed[(i + 1) as usize] = value;
+    }
+
+    /// Which lines are changed, from line 0 to `nrec - 1`.
+    pub fn changed_lines(&self) -> &[bool] {
+        &self.changed[1..self.changed.len() - 1]
+    }
+
+    /// Which lines are changed, from line 0 to `nrec - 1`, to update.
+    pub fn changed_lines_mut(&mut self) -> &mut [bool] {
+        let n = self.changed.len();
+        &mut self.changed[1..n - 1]
+    }
+}
+
+/// Both sides of a diff (`xdfenv_t`).
+#[derive(Clone, Debug)]
+pub struct Env<'a> {
+    /// The old file (`xdf1`).
+    pub file1: File<'a>,
+    /// The new file (`xdf2`).
+    pub file2: File<'a>,
+}
 
 /// `XDF_NEED_MINIMAL`: spend extra time to find the smallest diff.
 pub const NEED_MINIMAL: u64 = 1 << 0;

@@ -9,6 +9,8 @@ by file, one submodule per C file:
 |---|---|---|
 | `xdiff.h` | `xdiff` | flags |
 | `xutils.c`, `xutils.h` | `xdiff::utils` | line hashing and comparison, hunk headers |
+| `xtypes.h` | `xdiff` | `Record`, `File`, `Env` |
+| `xprepare.c`, `xprepare.h` | `xdiff::prepare` | splitting and classifying lines, trimming |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -79,3 +81,50 @@ Kept from git:
 
 `xdl_fall_back_diff` is in `xutils.c` but calls `xdl_do_diff`, so it comes
 with the `xdiffi` port.
+
+## `xprepare`
+
+`rust/inkwell/tests/xdiff_prepare.rs` prepares 3 004 file pairs with
+`xdl_prepare_env` and `prepare_env`, under the default, minimal,
+patience, histogram and whitespace flags, and compares every line's class
+and length, `dstart`, `dend`, `changed` and `reference_index`. The pairs
+come from `common::xdiff::file_pair`: lines from a small pool, so that
+lines repeat and differ only in whitespace, with blocks of new lines mixed
+in. The test fails unless more than 100 lines are discarded for having
+many matches among discarded lines (`xdl_clean_mmatch`), so that path
+stays covered.
+
+| Git | Rust |
+|---|---|
+| `xrecord_t` | `xdiff::Record` (`line`, `offset`, `class`) |
+| `minimal_perfect_hash` | `Record::class` |
+| `xdfile_t` | `xdiff::File` |
+| `recs`, `nrec` | `File::recs`, `File::nrec()` |
+| `changed[i]`, `changed[-1]`, `changed[nrec]` | `File::changed(i)`, `File::set_changed`, `File::changed_lines` |
+| `reference_index`, `nreff` | `File::reference_index` (a `Vec`) |
+| `xdfenv_t` | `xdiff::Env` (`file1`, `file2`) |
+| `xdl_prepare_env` | `prepare::prepare_env` |
+| `xdl_free_env` | `Drop` |
+| `xdlclassifier_t`, `xdl_classify_record` | private `Classifier` |
+| `xdl_prepare_ctx`, `xdl_trim_ends`, `xdl_cleanup_records`, `xdl_clean_mmatch` | private functions of the same names |
+
+Kept from git:
+
+- Classes are numbered in the order lines are first seen, the old file
+  first. A line joins the newest class with the same hash whose first
+  line it `recmatch`es, as git searches its hash chain newest first.
+- The line-count guess (`xdl_guess_lines` on 20 lines for histogram, 256
+  otherwise) still sizes the first allocations.
+- Patience and histogram diffs skip trimming and discarding:
+  `reference_index` stays empty and `dstart`, `dend` cover the whole file.
+
+Where Rust differs from git:
+
+- The classifier keeps a `HashMap` from line hash to its classes instead
+  of git's `XDL_HASHLONG`-bucketed chains. Only lines with equal hashes
+  are compared in either one, in the same order, so the classes are the
+  same.
+- `changed` is one `Vec<bool>` with the unchanged entries before the first
+  line and after the last; `File::changed(i)` takes git's index, -1 to
+  `nrec`.
+- `prepare_env` cannot fail; git returns -1 when an allocation fails.

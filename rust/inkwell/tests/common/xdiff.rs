@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 
 use inkwell::xdiff::utils::Emit;
 
-use super::git_dir;
+use super::{Rng, git_dir};
 
 /// Includes, allocator stubs, token and hex helpers, and an `xdemitcb_t`
 /// that prints what it receives as [`Recorder`] does.
@@ -258,4 +258,71 @@ impl Emit for HeaderOnly<'_> {
         parts.iter().for_each(|p| self.0.extend_from_slice(p));
         Ok(())
     }
+}
+
+/// Bytes from a hex token written by [`hex`].
+pub fn unhex(t: &str) -> Vec<u8> {
+    if t == "-" {
+        return Vec::new();
+    }
+    (0..t.len() / 2)
+        .map(|i| u8::from_str_radix(&t[2 * i..2 * i + 2], 16).unwrap())
+        .collect()
+}
+
+/// A line drawn from a small pool, so that files share lines, some many
+/// times, and some differ only in whitespace.
+pub fn pool_line(rng: &mut Rng, pool: usize) -> Vec<u8> {
+    const WORDS: &[&[u8]] = &[b"a", b"b", b"foo", b"{", b"}", b"return x;", b""];
+    let mut l = WORDS[rng.below(pool.min(WORDS.len()))].to_vec();
+    if rng.below(4) == 0 {
+        l = [&b"\t"[..], &l].concat();
+    }
+    match rng.below(8) {
+        0 => l.push(b' '),
+        1 => l.push(b'\r'),
+        2 => l.splice(0..0, *b"  ").for_each(drop),
+        _ => {}
+    }
+    l.push(b'\n');
+    l
+}
+
+/// Two files built from [`pool_line`]s: the second is the first with
+/// lines removed, added and replaced, including blocks of new lines mixed
+/// with pool lines, and either may lack its final newline.
+pub fn file_pair(rng: &mut Rng, max_lines: usize) -> (Vec<u8>, Vec<u8>) {
+    let pool = 2 + rng.below(6);
+    let n = rng.below(max_lines + 1);
+    let a: Vec<Vec<u8>> = (0..n).map(|_| pool_line(rng, pool)).collect();
+    let rate = 1 + rng.below(4);
+    let mut b = Vec::new();
+    for line in &a {
+        match rng.below(2 * rate + 4) {
+            0 => {}
+            1 => b.push(pool_line(rng, pool)),
+            2 => {
+                b.push(line.clone());
+                b.push(pool_line(rng, pool));
+            }
+            3 if rng.below(3) == 0 => {
+                for _ in 0..rng.below(30) {
+                    if rng.below(3) == 0 {
+                        b.push(pool_line(rng, pool));
+                    } else {
+                        b.push(format!("new {}\n", rng.below(1 << 20)).into_bytes());
+                    }
+                }
+            }
+            _ => b.push(line.clone()),
+        }
+    }
+    let mut join = |lines: Vec<Vec<u8>>| {
+        let mut f = lines.concat();
+        if !f.is_empty() && rng.below(5) == 0 {
+            f.pop();
+        }
+        f
+    };
+    (join(a), join(b))
 }
