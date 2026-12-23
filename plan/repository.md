@@ -21,7 +21,8 @@ index.write_locked(&repo, lock, &WriteOptions::default()).await?;
 
 ## Behavior to know about
 
-- **Contents are not converted.** `convert` and `attr` are not ported.
+- **Contents are not converted.** `convert` and `attr` are not ported yet; see
+  `plan/convert.md`.
   `hash_file` fails with `Unsupported` if `info/attributes`, or a
   `.gitattributes` in the work tree from the top down to the file, exists,
   even if none of its lines apply. `refresh` then reports a file whose stat
@@ -50,10 +51,13 @@ index.write_locked(&repo, lock, &WriteOptions::default()).await?;
 | `odb` reads | replaced objects, promisor remotes, the multi-pack index, the delta base cache | `plan/odb.md` |
 | `odb` writes | shared permissions, compression and `fsync` settings, compatibility IDs, transactions, streaming | `plan/odb.md` |
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
+| `attr`, `convert` | line endings, filters with Git LFS, `ident`, encodings | `plan/convert.md` |
+| `Repository` | a ref store; being generic over its stores instead of naming `FileStore` | `plan/refs.md`, `plan/odb.md` |
 
-A useful order: Python bindings, `convert` and `attr`, `refs` (which also
-allows submodules and replaced objects), signal cleanup, SHA1DC. The rest are
-optional features or only make things faster.
+What to do next is decided by the workflows; see "What works today" in
+`plan/call_flow.md`. Of the gaps above, SHA1DC and signal cleanup are the ones
+that matter for safety. The rest are optional features or only make things
+faster.
 
 ## Tests
 

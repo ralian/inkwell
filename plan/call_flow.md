@@ -18,8 +18,57 @@ path (no `--amend`, `--patch`, sparse checkout, submodules, or partial clone)
 and leave out option parsing, config reads, tracing, and error paths. A
 function name is followed by its file when it is the first call into that
 file. `[bin]` marks code in `builtin/` or another excluded program.
-**Ported** marks a component already in `rust/inkwell`, or covered by a
-crate; see the matching page in `plan/`.
+
+The last column shows what `rust/inkwell` has:
+
+- **ported**: works, here or through a crate, within the limits on the
+  matching page in `plan/`. A reason in parentheses says where it differs.
+- **partly**: only the named part works, or it covers fewer cases.
+- **refused**: recognized, and reported as an error.
+- Nothing: not ported.
+
+## What works today
+
+No command works from end to end, because names, refs and pathspecs are not
+ported. What works is the part of each command between them:
+
+| Command | Works now | Missing |
+|---|---|---|
+| `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
+| `git commit` | reading and refreshing the index, writing its trees (Rust); storing a commit the caller has formatted | formatting the commit, `ident`, refs and reflogs, hooks, the summary |
+| `git switch` | reading, refreshing and writing the index, reading the objects | names, `tree-walk`, `unpack-trees`, writing files (`entry`), refs |
+| `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, refs, checkout |
+| `git cat-file` | type and contents of an object by full ID, loose or packed | other names, printing trees, sizes without reading, replaced objects |
+| `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
+| `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
+| `git ls-tree` | the tree's raw contents by ID | names, a public `tree-walk`, pathspecs, printing |
+| `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
+| `git show-ref` | nothing: checking that an object exists is all there is | `refs` and its backends |
+| `git update-ref` | nothing: lock files are all there is | `refs` and its backends, reflogs |
+
+Rows marked (Rust) have no Python binding yet. The rest also work in Python
+through `inkwell.odb.FileObjectStore`.
+
+So these workflows are possible, with git or the caller supplying the names:
+
+1. **Store and read objects.** A blob, tree, commit and tag written through
+   `FileObjectStore` pass `git fsck --strict`, can be checked out by git, and
+   read back the same after `git gc`.
+2. **Stage files and write a tree.** `repository::Repository` does this
+   without git (`tests/repository.rs`).
+3. **Commit, except for the ref.** Steps 2 and 1, with a commit that the
+   caller formats. `git update-ref` then moves the branch.
+
+What unblocks the most, in order:
+
+- **`refs`** (a trait, then the files and packed backends; `plan/refs.md`)
+  finishes `commit` and gives
+  `show-ref` and `update-ref`. With names from `object-name` it opens every
+  command that takes a revision.
+- **`tree-walk`, `tree` and `commit`** parse and format objects. They finish
+  `ls-tree` and `cat-file`, and `unpack-trees` needs them.
+- **`attr` and `convert`** (line endings, then filters; `plan/convert.md`) make
+  `add` and `hash-object` safe in any repository, with Git LFS too.
 
 ## `git add <pathspec>`
 
@@ -28,18 +77,18 @@ blob in the index.
 
 ```text
 cmd_add                                         [bin] builtin/add.c
-├─ repo_hold_locked_index                       repository.c → lockfile.c → tempfile.c
+├─ repo_hold_locked_index                       repository.c → lockfile.c → tempfile.c  ported
 ├─ parse_pathspec                               pathspec.c
-├─ repo_read_index_preload                      preload-index.c
-│  └─ repo_read_index                           repository.c
+├─ repo_read_index_preload                      preload-index.c              partly (read on one thread)
+│  └─ repo_read_index                           repository.c                 ported
 │     └─ read_index_from → do_read_index        read-cache.c                 ported
-│        ├─ xmmap(.git/index)                   wrapper.c
+│        ├─ xmmap(.git/index)                   wrapper.c                    ported (read into memory)
 │        ├─ verify_hdr (trailing hash)          hash.c                       ported (sha1 / sha2 crates)
 │        ├─ create_from_disk  (per entry)       read-cache.c, mem-pool.c     ported
 │        └─ read_index_extension
 │           ├─ cache_tree_read  (TREE)          cache-tree.c                 ported
-│           ├─ read_untracked_extension (UNTR)  dir.c                        ewah ported
-│           └─ read_link_extension (link)       split-index.c
+│           ├─ read_untracked_extension (UNTR)  dir.c                        partly (kept as bytes; ewah ported)
+│           └─ read_link_extension (link)       split-index.c                refused (split index)
 ├─ fill_directory                               dir.c
 │  └─ read_directory → treat_path               dir.c
 │     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          wildmatch ported
@@ -51,8 +100,8 @@ cmd_add                                         [bin] builtin/add.c
 ├─ add_files                                    [bin]
 │  └─ add_file_to_index → add_to_index          read-cache.c                 ported
 │     ├─ lstat, fill_stat_cache_info            statinfo.c                   ported
-│     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    (skip unchanged files)
-│     ├─ index_path → index_fd → index_core     object-file.c                ported (without convert_to_git)
+│     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    ported (without core.ignoreCase)
+│     ├─ index_path → index_fd → index_core     object-file.c                partly (refuses files with attributes)
 │     │  └─ index_mem
 │     │     ├─ convert_to_git (crlf, filters)   convert.c, attr.c
 │     │     └─ odb_write_object_ext             odb.c                        ported
@@ -62,14 +111,14 @@ cmd_add                                         [bin] builtin/add.c
 │     │           ├─ git_deflate                git-zlib.c                   ported
 │     │           └─ finalize_object_file       object-file.c                ported (rename tmp → objects/xx/…)
 │     └─ add_index_entry                        read-cache.c                 ported
-│        └─ add_index_entry_with_check          (D/F conflict check, sorted insert)
+│        └─ add_index_entry_with_check          (D/F conflict check, sorted insert)  ported
 ├─ odb_transaction_commit_and_finalize          odb/transaction.c
 └─ write_locked_index                           read-cache.c                 ported
-   └─ do_write_locked_index → do_write_index
+   └─ do_write_locked_index → do_write_index                                 ported
       ├─ ce_write_entry  (per entry)            read-cache.c, csum-file.c    ported
-      ├─ write_index_ext_header + cache_tree_write, write_untracked_extension, …
+      ├─ write_index_ext_header + cache_tree_write, write_untracked_extension, …  ported
       ├─ finalize_hashfile                      csum-file.c                  ported (hash crates)
-      └─ commit_locked_index → commit_lock_file lockfile.c                   (rename index.lock → index)
+      └─ commit_locked_index → commit_lock_file lockfile.c                   ported (rename index.lock → index)
 ```
 
 Large files go a different way: past `core.bigFileThreshold`, `index_fd`
@@ -96,12 +145,12 @@ cmd_commit                                      [bin] builtin/commit.c
 │     ├─ git_inflate                            git-zlib.c                   ported
 │     └─ patch_delta  (packed, deltified)       patch-delta.c                ported
 ├─ prepare_index                                [bin]
-│  ├─ repo_hold_locked_index, repo_read_index   (as in git add)
+│  ├─ repo_hold_locked_index, repo_read_index   (as in git add)              ported
 │  ├─ refresh_index                             read-cache.c                 ported
 │  ├─ cache_tree_update                         cache-tree.c                 ported
-│  │  ├─ verify_cache  (no unmerged entries)
-│  │  └─ update_one  (recursive, per directory)
-│  │     └─ odb_write_object_ext(OBJ_TREE)      odb.c                        (as in git add)
+│  │  ├─ verify_cache  (no unmerged entries)                                 ported
+│  │  └─ update_one  (recursive, per directory)                              ported
+│  │     └─ odb_write_object_ext(OBJ_TREE)      odb.c                        ported (as in git add)
 │  └─ write_locked_index                        read-cache.c                 ported
 ├─ prepare_to_commit                            [bin]
 │  ├─ determine_author_info → fmt_ident         ident.c, date.c
@@ -116,18 +165,18 @@ cmd_commit                                      [bin] builtin/commit.c
 │  ├─ write_commit_tree                         (tree, parent, author, committer, message)
 │  ├─ sign_buffer  (-S only)                    gpg-interface.c
 │  ├─ verify_utf8                               utf8.c
-│  └─ odb_write_object_ext(OBJ_COMMIT)          odb.c                        (as in git add)
+│  └─ odb_write_object_ext(OBJ_COMMIT)          odb.c                        ported (as in git add)
 ├─ update_head_with_reflog                      sequencer.c
 │  ├─ ref_transaction_begin                     refs.c
 │  ├─ ref_transaction_update("HEAD", new, old)
 │  └─ ref_transaction_commit                    refs.c
 │     ├─ files_transaction_prepare              refs/files-backend.c
 │     │  ├─ split_head_update / split_symref_update  (HEAD → refs/heads/<branch>)
-│     │  └─ lock_ref_for_update → lock_raw_ref  lockfile.c                   (refs/heads/<b>.lock)
+│     │  └─ lock_ref_for_update → lock_raw_ref  lockfile.c                   partly (lock file only)
 │     │     └─ write_ref_to_lockfile
 │     └─ files_transaction_finish
 │        ├─ files_log_ref_write → log_ref_write_fd    (logs/HEAD, logs/refs/heads/<b>)
-│        └─ commit_ref → commit_lock_file       lockfile.c
+│        └─ commit_ref → commit_lock_file       lockfile.c                   partly (lock file only)
 ├─ unlink(MERGE_HEAD, MERGE_MSG, SQUASH_MSG, …) path.c
 ├─ repo_rerere                                  rerere.c
 ├─ run_auto_maintenance                         run-command.c                (spawns git maintenance)
@@ -156,8 +205,8 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
 └─ checkout_branch → switch_branches            [bin]
    ├─ refs_resolve_refdup("HEAD")               refs.c
    ├─ merge_working_tree                        [bin]
-   │  ├─ repo_hold_locked_index                 lockfile.c
-   │  ├─ repo_read_index_preload                (as in git add)
+   │  ├─ repo_hold_locked_index                 lockfile.c                   ported
+   │  ├─ repo_read_index_preload                (as in git add)              partly
    │  ├─ refresh_index                          read-cache.c                 ported
    │  ├─ init_tree_desc  (old and new tree)     tree-walk.c
    │  ├─ unpack_trees(2, trees, twoway_merge)   unpack-trees.c
@@ -173,9 +222,9 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
    │  │     ├─ unlink_entry  (CE_REMOVE)        entry.c
    │  │     └─ checkout_entry  (CE_UPDATE)      entry.c, parallel-checkout.c
    │  │        └─ write_entry
-   │  │           ├─ odb_read_object (blob)     odb.c                        (git_inflate, patch_delta: ported)
+   │  │           ├─ odb_read_object (blob)     odb.c                        ported
    │  │           ├─ convert_to_working_tree    convert.c, attr.c
-   │  │           └─ create_file, fill_stat_cache_info  entry.c, statinfo.c
+   │  │           └─ create_file, fill_stat_cache_info  entry.c, statinfo.c  partly (stat data only)
    │  ├─ cache_tree_update                      cache-tree.c                 ported
    │  ├─ write_locked_index                     read-cache.c                 ported (as in git add)
    │  └─ show_local_changes                     diff-lib.c → diff.c          (the "M file" list)
@@ -246,7 +295,7 @@ cmd_clone                                       [bin] builtin/clone.c
 │                 ├─ conclude_pack, fix_unresolved_deltas
 │                 ├─ write_idx_file             pack-write.c                 (pack-<hash>.idx)
 │                 ├─ write_rev_file             pack-write.c                 (.rev)
-│                 └─ finalize_object_file       object-file.c                (move into objects/pack/)
+│                 └─ finalize_object_file       object-file.c                ported (move into objects/pack/)
 ├─ update_remote_refs                           [bin]
 │  ├─ check_connected                           connected.c                  (spawns rev-list unless self-contained)
 │  ├─ write_remote_refs                         refs.c
@@ -260,7 +309,7 @@ cmd_clone                                       [bin] builtin/clone.c
 │  └─ install_branch_config                     branch.c → config.c
 ├─ transport_disconnect                         transport.c
 └─ checkout                                     [bin]
-   ├─ repo_hold_locked_index                    lockfile.c
+   ├─ repo_hold_locked_index                    lockfile.c                   ported
    ├─ repo_parse_tree_indirect                  tree.c → odb.c → packfile.c  (pack .idx lookup)
    ├─ unpack_trees(1, tree, oneway_merge)       unpack-trees.c               (as in git switch)
    │  └─ check_updates → checkout_entry         entry.c, parallel-checkout.c (every file is new)
@@ -294,23 +343,23 @@ cmd_cat_file → cat_one_file                     [bin] builtin/cat-file.c
 │        ├─ peel_onion  ("^{tree}", "^{}")      object-name.c → object.c, tag.c
 │        ├─ get_parent / get_nth_ancestor  ("^", "~")   commit.c
 │        └─ get_oid_basic
-│           ├─ get_oid_hex  (full hex)          hex.c → hex-ll.c             hex-ll ported
+│           ├─ get_oid_hex  (full hex)          hex.c → hex-ll.c             ported
 │           ├─ repo_dwim_ref  (ref_rev_parse_rules)  refs.c                  (as in git show-ref)
 │           └─ get_short_oid  (abbreviated hex) object-name.c
 │              └─ find_short_object_filename, find_short_packed_object
 │                 └─ bsearch_pack / midx lookup packfile.c, midx.c
-├─ odb_read_object_info  (-t, -s, and to pick a printer)   odb.c
-└─ odb_read_object                              odb.c
-   └─ odb_read_object_info_extended
+├─ odb_read_object_info  (-t, -s, and to pick a printer)   odb.c             partly (reads the whole object)
+└─ odb_read_object                              odb.c                        ported
+   └─ odb_read_object_info_extended                                          ported
       ├─ lookup_replace_object                  replace-object.c             (refs/replace/*)
       ├─ inmemory_objects lookup                odb/source-inmemory.c
-      └─ odb_source_read_object_info            odb/source.c → odb/source-files.c
-         ├─ packed first                        odb/source-packed.c
-         │  ├─ find_pack_entry
+      └─ odb_source_read_object_info            odb/source.c → odb/source-files.c  ported
+         ├─ packed first                        odb/source-packed.c          ported
+         │  ├─ find_pack_entry                                               ported
          │  │  ├─ midx_fill_entry               midx.c                       (multi-pack-index)
          │  │  └─ find_pack_entry_one → bsearch_pack   packfile.c            ported (.idx fan-out + binary search)
          │  └─ packed_object_info → unpack_entry       packfile.c            ported
-         │     ├─ use_pack  (mmap window)       packfile.c                   map ported (memmap2)
+         │     ├─ use_pack  (mmap window)       packfile.c                   ported (maps the whole pack)
          │     ├─ unpack_object_header_buffer   packfile.c                   ported (type + varint size)
          │     ├─ get_delta_base  (OFS / REF)   packfile.c                   ported
          │     ├─ get_delta_base_cache_entry    packfile.c                   (hit: skip the base chain)
@@ -318,11 +367,11 @@ cmd_cat_file → cat_one_file                     [bin] builtin/cat-file.c
          │     ├─ patch_delta  (per link in the chain)    patch-delta.c      ported
          │     └─ add_delta_base_cache
          └─ then loose                          odb/source-loose.c           ported
-            └─ read_object_info_from_path
-               ├─ map_fd (objects/xx/…)         object-file.c
+            └─ read_object_info_from_path                                    ported
+               ├─ map_fd (objects/xx/…)         object-file.c                ported (read into memory)
                ├─ unpack_loose_header → git_inflate      git-zlib.c          ported
-               ├─ parse_loose_header  ("<type> <len>\0")
-               └─ unpack_loose_rest
+               ├─ parse_loose_header  ("<type> <len>\0")                     ported
+               └─ unpack_loose_rest                                          ported
 pretty printing (-p):
 ├─ blob   → stream_blob → odb_stream_blob_to_fd odb/streaming.c → write-or-die.c
 ├─ tree   → cmd_ls_tree                         [bin] (see git ls-tree)
@@ -359,22 +408,22 @@ cmd_unpack_objects                              [bin] builtin/unpack-objects.c
 │  ├─ pack_version_ok  (PACK header)            pack.h
 │  ├─ odb_transaction_begin                     odb/transaction.c
 │  ├─ unpack_one  (per object)
-│  │  ├─ type + size varint                     (inline, same format as unpack_object_header)
+│  │  ├─ type + size varint                     (inline, same format as unpack_object_header)  partly (varint ported)
 │  │  ├─ blob over bigFileThreshold → stream_blob
 │  │  │  └─ git_inflate → odb_write_object_stream    git-zlib.c, odb.c       zlib ported
 │  │  ├─ commit / tree / tag / blob → unpack_non_delta_entry
 │  │  │  └─ get_data → git_inflate              git-zlib.c                   ported
-│  │  │     └─ write_object
-│  │  │        ├─ odb_write_object              odb.c → odb/source-loose.c   (as in git add)
+│  │  │     └─ write_object                                                  ported
+│  │  │        ├─ odb_write_object              odb.c → odb/source-loose.c   ported (as in git add)
 │  │  │        └─ --strict: parse_object_buffer, keep buffer for fsck        object.c
 │  │  └─ OFS_DELTA / REF_DELTA → unpack_delta_entry
 │  │     ├─ base in this pack, not yet written → add_delta_to_list  (deferred)
-│  │     ├─ base already stored → odb_has_object, odb_read_object   odb.c (cat-file read path)
+│  │     ├─ base already stored → odb_has_object, odb_read_object   odb.c (cat-file read path)  ported
 │  │     └─ resolve_delta
 │  │        ├─ patch_delta                      patch-delta.c                ported
 │  │        └─ write_object → added_object      (resolves deferred deltas on this base)
 │  └─ odb_transaction_commit_and_finalize       odb/transaction.c
-├─ git_hash_final_oid, compare trailing pack hash
+├─ git_hash_final_oid, compare trailing pack hash                            partly (hash crates)
 └─ --strict: write_rest → check_object → fsck_object, write_cached_object   fsck.c, odb.c
            fsck_finish                          fsck.c
 ```
@@ -393,17 +442,17 @@ cmd_hash_object                                 [bin] builtin/hash-object.c
 ├─ setup_git_directory  (-w needs a repo)       setup.c
 ├─ prefix_filename                              abspath.c
 └─ hash_object → hash_fd  (--stdin-paths: per line, strbuf_getline)
-   └─ index_fd(INDEX_WRITE_OBJECT | INDEX_FORMAT_CHECK)   object-file.c
+   └─ index_fd(INDEX_WRITE_OBJECT | INDEX_FORMAT_CHECK)   object-file.c      partly (blobs only)
       ├─ filtered  → index_stream_convert_blob  convert.c                    (clean filter)
       ├─ not a regular file (stdin pipe) → index_pipe
-      ├─ small or converted → index_core → index_mem
+      ├─ small or converted → index_core → index_mem                         partly (without conversion)
       │  ├─ convert_to_git  (unless --no-filters)        convert.c, attr.c
       │  ├─ INDEX_FORMAT_CHECK  (non-blob, unless --literally)
       │  │  └─ fsck_buffer                      fsck.c                       (verify tree/commit/tag syntax)
-      │  └─ odb_write_object_ext                odb.c                        (as in git add)
+      │  └─ odb_write_object_ext                odb.c                        ported (as in git add)
       │     ├─ hash_object_file                 object-file.c, hash.c        ported (hash crates)
-      │     ├─ odb_freshen_object
-      │     └─ odb_source_loose_write_object → git_deflate → finalize_object_file   zlib ported
+      │     ├─ odb_freshen_object                                            ported
+      │     └─ odb_source_loose_write_object → git_deflate → finalize_object_file  ported
       └─ large blob → odb_transaction_write_object_stream   odb/transaction.c (into a pack)
 ```
 
@@ -423,10 +472,10 @@ cmd_ls_tree                                     [bin] builtin/ls-tree.c
 ├─ parse_pathspec                               pathspec.c
 ├─ repo_parse_tree_indirect                     tree.c
 │  └─ parse_object → peel commit to its tree    object.c → odb.c             (cat-file read path)
-│     └─ check_object_signature                 object-file.c, hash.c        (rehash and compare)
+│     └─ check_object_signature                 object-file.c, hash.c        partly (rehash and compare)
 └─ read_tree → read_tree_at  (recursive with -r)      tree.c
-   ├─ repo_parse_tree → odb_read_object         tree.c → odb.c
-   ├─ init_tree_desc → decode_tree_entry        tree-walk.c                  ("<mode> <name>\0<oid>")
+   ├─ repo_parse_tree → odb_read_object         tree.c → odb.c               partly (the read, not the parse)
+   ├─ init_tree_desc → decode_tree_entry        tree-walk.c                  partly (private to cache_tree)
    ├─ tree_entry  (next entry)                  tree-walk.c
    ├─ tree_entry_interesting  (pathspec match)  tree-walk.c → dir.c, wildmatch.c   wildmatch ported
    └─ show_tree_default / _long / _name_only / _fmt    [bin]
@@ -450,13 +499,13 @@ cmd_mktag                                       [bin] builtin/mktag.c
 ├─ fsck_tag_standalone                          fsck.c
 │  ├─ verify_headers  (NUL bytes, final newline)
 │  ├─ "object " → parse_oid_hex_algop           hex.c                        hex-ll ported
-│  ├─ "type "   → type_from_string_gently       object.c
+│  ├─ "type "   → type_from_string_gently       object.c                     ported
 │  ├─ "tag "    → check_refname_format          refs.c                       (as a refs/tags/ name)
 │  └─ "tagger " → fsck_ident                    fsck.c                       (name <email> time tz)
 ├─ verify_object_in_tag
-│  ├─ odb_read_object (tagged object)           odb.c                        (cat-file read path)
-│  └─ check_object_signature  (type matches, hash matches)   object-file.c, hash.c
-└─ odb_write_object(OBJ_TAG)                    odb.c → odb/source-loose.c   (as in git add)
+│  ├─ odb_read_object (tagged object)           odb.c                        ported (cat-file read path)
+│  └─ check_object_signature  (type matches, hash matches)   object-file.c, hash.c  partly (hash_object, then compare)
+└─ odb_write_object(OBJ_TAG)                    odb.c → odb/source-loose.c   ported (as in git add)
 ```
 
 `git mktag` only writes the object. Pointing `refs/tags/<name>` at it is a
@@ -492,7 +541,7 @@ cmd_show_ref → cmd_show_ref__patterns           [bin] builtin/show-ref.c
 │  └─ do_for_each_ref_iterator → show_ref  (per ref)            refs.c, [bin]
 │     ├─ pattern match on the refname tail      [bin]
 │     └─ show_one
-│        ├─ odb_has_object  (skip refs to missing objects)    odb.c
+│        ├─ odb_has_object  (skip refs to missing objects)    odb.c          ported
 │        ├─ repo_find_unique_abbrev  (--abbrev) object-name.c
 │        └─ --dereference: reference_get_peeled_oid           refs.c
 │           ├─ peeled value from packed-refs, if recorded     refs/packed-backend.c
@@ -534,12 +583,12 @@ cmd_update_ref                                  [bin] builtin/update-ref.c
       ├─ ref_transaction_prepare → files_transaction_prepare   refs/files-backend.c
       │  ├─ split_head_update / split_symref_update   (when <ref> is HEAD or a symref)
       │  └─ lock_ref_for_update
-      │     ├─ lock_raw_ref  (<ref>.lock)       lockfile.c, tempfile.c
+      │     ├─ lock_raw_ref  (<ref>.lock)       lockfile.c, tempfile.c       partly (lock file only)
       │     ├─ read current value, check <old>  files_read_raw_ref → packed fallback
       │     └─ write_ref_to_lockfile  (hex oid + "\n")
       └─ files_transaction_finish
          ├─ files_log_ref_write → log_ref_write_fd    (logs/<ref>, committer ident)   ident.c, date.c
-         ├─ commit_ref → commit_lock_file       lockfile.c                   (rename <ref>.lock → <ref>)
+         ├─ commit_ref → commit_lock_file       lockfile.c                   partly (lock file only)
          └─ deletes: packed-refs transaction    refs/packed-backend.c        (rewrite packed-refs without the ref)
 ```
 
@@ -554,10 +603,10 @@ the `cat-file` read path, `ident`, `date`.
 ## What this says about the port
 
 - **The index is the shared core.** `read-cache`, `cache-tree`, `lockfile`,
-  and `csum-file` sit under all four commands. They and `odb`
-  (`odb_read_object`, `odb_write_object_ext`) are the first slice worth
-  finishing end to end. `inkwell::repository` joins them;
-  `plan/repository.md` lists what each still lacks.
+  and `csum-file` sit under all four porcelain commands. They and `odb`
+  (`odb_read_object`, `odb_write_object_ext`) were the first slice to
+  finish. `inkwell::repository` joins them, and `plan/repository.md` lists
+  what each still lacks. The ref store is the next shared core.
 - **The ported leaves are the hot paths.** `git-zlib`, `patch-delta`, the
   hash crates, `wildmatch`, `ewah`, and `xdiff` are where the commands
   above spend their bytes: every object read inflates and may apply a
@@ -589,6 +638,42 @@ the `cat-file` read path, `ident`, `date`.
   `run-command`, and `run_auto_maintenance` are reached from `commit` and
   `switch`, so `run-command` is needed early even though it does no git
   work itself.
+
+## Departures from git so far
+
+These hold across the port. Differences in one component are on its page.
+
+| Git | Here | Why |
+|---|---|---|
+| `die()`, `BUG()`, `error()` and `warning()` on stderr | errors are returned, and nothing is printed | a library must not end or write to its caller's process |
+| `the_repository` and other globals, the environment | traits (`ObjectStore`, `IndexRepository`, `LockRepository`) and settings passed in | several repositories in one process, and components can be ported and tested one at a time |
+| Unported C called through FFI, as `plan/plan.md` first proposed | left out, or `Unsupported` where leaving it out would give a wrong result | no C is linked; the C code is only used by tests |
+| `atexit` and signal handlers, `free` functions | ownership and `Drop` | cleanup follows scope; signals are still open (`plan/lockfile.md`) |
+| Blocking I/O and threads | one source for blocking and `async` builds (`maybe-async`) | servers and Python callers |
+| Custom containers | the standard library | `plan/plan.md` |
+| An object that is not found while a pack is unreadable is missing | an error | `plan/odb.md` |
+
+Decided for the next components:
+
+- **Refs get a trait**, as objects have `ObjectStore`. The files and packed
+  backends are its first implementation. See `plan/refs.md`.
+- **Stores written in Python stay possible.** Rust cannot call one yet, and
+  whether to build it is not decided. New interfaces must not rule it out; see
+  "Stores written in Python" in `plan/odb.md`.
+- **Files are converted as in git, including filters.** `attr` and line endings
+  come first, then filters with Git LFS, which are wanted soon. See
+  `plan/convert.md`.
+
+Still open:
+
+- **Parsed objects.** Git keeps every parsed object in a table per repository,
+  with 29 flag bits that its algorithms share. The choices are to port the
+  table, or to return owned values and give each history walk its own table,
+  as libgit2's `git_revwalk` does. Needed before `commit-reach` and
+  `revision`.
+- **Filters that are not configured.** Git stores such a file unchanged, which
+  for Git LFS commits the large file itself. The choices are to do the same or
+  to return an error. See `plan/convert.md`.
 
 ## libgit2 equivalents
 

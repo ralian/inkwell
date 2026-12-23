@@ -8,6 +8,11 @@ delta of copy and insert opcodes. `rust/inkwell` applies the same deltas, in
 compares the result size and hash with git's `patch_delta`, including
 truncated and reserved-opcode inputs.
 
+`inkwell::odb` uses it to read deltified objects from packs, whose contents
+are untrusted. Git allocates the size that the delta claims to produce. Here
+that size only limits the first allocation together with the lengths of the
+source and the delta, so a corrupt pack cannot abort the process.
+
 ## API
 
 | Git | Rust |
@@ -20,6 +25,6 @@ truncated and reserved-opcode inputs.
 
 | Git | Rust |
 |---|---|
-| `xmallocz` output buffer | `Vec<u8>` |
+| `xmallocz` output buffer | `Vec<u8>`, which grows with the output |
 | copy and insert `memcpy` | `extend_from_slice` |
 | opcode field parsing macros | bit tests and shifts |

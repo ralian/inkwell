@@ -20,8 +20,13 @@ first.
 | `zlib-rs` | 0.6 | `git-zlib`; see `plan/git-zlib.md` | Adler-32 (AVX2 / NEON / wasm simd128), CRC-32 (`pclmulqdq` / AArch64 CRC), selected at runtime |
 | `regex` | 1.13 | git and libgit2 regular expressions; see `plan/regexp.md` | Literal prefilters (`memchr`, Teddy / Aho-Corasick) and SIMD-capable automata inside the crate |
 
-`inkwell` itself still has no `unsafe` and no `std::arch` code. The crates
-above keep their own SIMD behind runtime detection.
+`regex` is declared but no code uses it yet; the callers in `plan/regexp.md`
+are not ported. `memmap2` and `libc` are also dependencies, without SIMD.
+
+`inkwell` itself has no `std::arch` code. Its `unsafe` is limited to memory
+maps (`map`, and `odb/pack.rs`, which maps packs) and a few system calls
+(`tempfile`, `lockfile`). The crates above keep their own SIMD behind runtime
+detection.
 
 Suggested later, not dependencies yet: `aho-corasick` as a direct
 dependency (`regex` already pulls it in), `simdutf8`, `icu_properties`.
@@ -32,7 +37,7 @@ standard-library job, not an ICU job; see `plan/utf8.md`.
 
 1. **Use a crate that already does it.** Already in use: `sha1`, `sha2`,
    `zlib-rs`, `regex`. Still candidates: `aho-corasick`, `simdutf8`.
-   No `unsafe` in `inkwell`.
+   No new `unsafe` in `inkwell`.
 2. **Write code that LLVM auto-vectorizes**: fixed-size chunks
    (`as_chunks`, `chunks_exact`), no early exit inside the chunk, then a
    scalar tail. Check the result in the assembly (`cargo asm` or Compiler
@@ -76,6 +81,10 @@ path too.
 - `span_hash` (`diff/core.rs`): serial, at most 64 bytes.
 - `patch` (`diff/patch.rs`): the work is `extend_from_slice`, which is
   already `memcpy`.
+- `odb`: reading an object is `zlib-rs` and `patch`, and writing one is
+  `zlib-rs` and the hash crates. For long delta chains a cache of delta
+  bases would help more than SIMD (`plan/odb.md`).
+- `read_cache`: parsing and comparing short names, and system calls.
 - `varint`: one value at a time, usually 1–3 bytes.
 - `hex_to_bytes`, `hex2chr`: inputs are 40–64 bytes.
 - `ctype`: per-byte predicates; any SIMD belongs in the caller's scan.
@@ -96,7 +105,7 @@ path too.
 |---|---|
 | `kwset` | Replace with `aho-corasick`, which has a SIMD (Teddy) prefilter for small pattern sets. This replaces the algorithm rather than porting it, so `grep -F` match order and results must be checked against git. |
 | `sha1dc/sha1`, `sha1dc/ubc_check` | Not a candidate. Collision detection is serial per block; consider the `sha1-checked` crate instead of a port. |
-| `mem-pool`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf` | Not SIMD candidates. Allocation, signals, CPU counts, and timestamp formatting. |
+| `sigchain`, `thread-utils` | Not SIMD candidates. Signals and CPU counts. The same goes for `mem-pool` and `trace2/tr2_tbuf`, of which only the types are ported. |
 
 `diff-delta`'s `longest_match` above is the only level 0 hot loop we have
 found that SIMD clearly helps. `wildmatch`, `linear-assignment`, `parse`,
@@ -114,6 +123,6 @@ small inputs.
 | `pack-bitmap`, `pack-bitmap-write`, `pseudo-merge` | 3–4 | Use the `Bitmap` operations above; the popcount and chunked-compare changes carry over with no extra work. |
 | `grep`, `diffcore-pickaxe` | 3–4 | Use the `regex` crate (`plan/regexp.md`). Literal `-S` pickaxe can use `memchr::memmem`. Both are already SIMD. |
 
-Everything else in the later levels (refs, reftable, config, the object
-database, revision walking) is pointer chasing, parsing or I/O, where SIMD
+Everything else in the later levels (refs, reftable, config, revision
+walking) is pointer chasing, parsing or I/O, where SIMD
 does not help.

@@ -3,7 +3,10 @@
 Git's `utf8.c` / `utf8.h` and libgit2's `src/util/utf8` decode UTF-8 one
 code point at a time. Git then looks up a display width from the generated
 `unicode-width.h` tables. libgit2's unit only iterates, counts, and finds
-the valid prefix. Neither component is ported yet.
+the valid prefix. Neither component is ported yet, except for what
+`verify_path` needs: `inkwell::verify_path` has `is_hfs_dotgit` and its
+`pick_one_utf8_char`, private to it, which decodes with `std::str::from_utf8`
+and rejects U+FFFE and U+FFFF as described below.
 
 Do not reimplement the UTF-8 state machines, and do not take ICU for
 iteration. ICU4X (`icu` 2.4 / `icu_properties`) is a Unicode-property

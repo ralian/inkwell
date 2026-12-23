@@ -40,6 +40,30 @@ The first row matters most to callers: `has_object` and `read_object` can
 fail for an object that git would report as missing. In Python this is an
 `OSError`. `write_object` is not affected: it writes the object instead.
 
+## Stores written in Python
+
+`inkwell.odb.ObjectStore` is a base class that Python code can implement, but
+no Rust function accepts such a store yet. We may want to support it, for
+refs too. To keep it possible:
+
+- **Store traits stay small.** They take and return plain values: no borrowed
+  results, callbacks or open transactions.
+- **Rust code stays generic over the trait**, as `cache_tree` is. The traits
+  cannot be used as `dyn` in the `async` build, but a type in `rust/src` that
+  holds the Python object can implement them.
+- **`Repository` must not name `FileStore`.** Today it does. It should become
+  generic over its stores when refs are added.
+
+What to know when building it:
+
+- Each call has to attach to the Python interpreter, so Rust threads that
+  share a Python store take turns under the GIL.
+- Python exceptions survive the way through Rust: PyO3 wraps a `PyErr` in an
+  `io::Error` and unwraps it again.
+- The extension is the `sync` build, so `async def` methods are not supported.
+- The wrapper should check that `write_object` returns the ID that
+  `hash_object` gives, since a wrong ID would end up in trees.
+
 ## Not ported
 
 - `core.sharedRepository`, `core.compression` and `core.fsync`: loose objects

@@ -48,7 +48,7 @@ tokio's buffered writes, then closes the descriptor.
 | `hold_lock_file_for_update`, `_timeout`, `_mode` | `LockFile::hold` with the matching `LockOptions` fields |
 | `repo_hold_lock_file_for_update*` | `LockFile::hold(path, &LockOptions::for_repository(repo))` |
 | `repo_hold_locked_index(repo, lk, flags)` | `lockfile::hold_locked_index(&repo)` |
-| `struct repository` (`index_file`, shared perms) and the global `lockfile_pid_enabled` | the `LockRepository` trait |
+| `struct repository` (`index_file`, shared perms) and the global `lockfile_pid_enabled` | the `LockRepository` trait, which `repository::Repository` implements |
 | `LOCK_NO_DEREF` | `LockOptions::no_deref` |
 | `timeout_ms` `0` / `> 0` / `-1` | `Retry::Once` / `Retry::For(Duration)` / `Retry::Forever` |
 | `mode` | `LockOptions::mode`, default `0o666` |
@@ -67,6 +67,8 @@ tokio's buffered writes, then closes the descriptor.
 | `LOCK_SUFFIX`, `LOCK_PID_INFIX` | `LOCK_SUFFIX`, `LOCK_PID_INFIX` |
 | `struct tempfile` | `tempfile::TempFile` |
 | `create_tempfile_mode`, `repo_create_tempfile_mode` | `TempFile::create(path, mode, shared)` |
+| `mks_tempfile_m` | `TempFile::create_unique(dir, prefix, mode, shared)` |
+| `finalize_object_file` (`object-file.c`), without its collision check | `TempFile::persist_new(self, to)`: keeps a file that is already there |
 | `register_tempfile` | `TempFile::register` |
 | `close_tempfile_gently`, `reopen_tempfile` | `TempFile::close`, `TempFile::reopen` |
 | `rename_tempfile` | `TempFile::rename(self, to)` |
@@ -96,7 +98,7 @@ message as its text.
 | Making a path absolute | `strbuf_add_absolute_path`, which prefers `$PWD` | `std::path::absolute` (from `getcwd`). Same file, but the spelling can differ when the working directory is reached through a symlink |
 | Backoff jitter | `rand()` seeded with the PID | an xorshift seeded with the PID. Same range and spread, not the same sequence |
 | `adjust_shared_perm` on directories | sets `g+s` and execute bits | not ported here; it belongs to `path.c` |
-| `mks_tempfile_*` (template names) | in `tempfile.c` | `TempFile::create_unique(dir, prefix, mode, shared)`, with 16 random hex digits instead of `XXXXXX` |
+| `mks_tempfile_*` (template names) | in `tempfile.c` | `TempFile::create_unique`, with 16 random hex digits instead of `XXXXXX` |
 
 Signal cleanup is the main gap. To close it, port `sigchain` (already at
 level 0 of the plan) with a global list of the active `TempFile` paths,

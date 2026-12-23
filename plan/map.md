@@ -13,7 +13,9 @@ same job.
 
 Git has its own maps (`xmmap` in `wrapper.c` over `compat/mmap.c` and
 `compat/win32mmap.c`). `compat/` is outside this plan, but git's callers can
-use `inkwell::map` too.
+use `inkwell::map` too. The first one is `odb/pack.rs`, which maps packs and
+their indexes whole instead of in windows. The index and loose objects are
+read into a `Vec<u8>`.
 
 ## API
 
@@ -69,7 +71,7 @@ Which callers are safe:
 
 | Caller | What it maps | Safe? |
 |---|---|---|
-| `pack.c`, `mwindow.c`, `midx.c`, `commit_graph.c` | packs, pack indexes, multi-pack index, commit-graph | yes: written to a temporary file and renamed into place, never rewritten |
+| `pack.c`, `mwindow.c`, git's `packfile.c` (`odb/pack.rs`), `midx.c`, `commit_graph.c` | packs, pack indexes, multi-pack index, commit-graph | yes: written to a temporary file and renamed into place, never rewritten |
 | `refdb_fs.c` | `packed-refs` | yes: replaced through a lock file and rename |
 | `indexer.c` | the pack it is writing | yes: only the indexer has it open |
 | `diff_file.c` | working-tree files | **no**: users and editors change them at any time. Read them into a `Vec<u8>` when this is ported |

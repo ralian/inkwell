@@ -47,9 +47,9 @@ is written once with `maybe-async`.
 | `odb_transaction_begin`, `prefetch_cache_entries` | around the update | left to the object store |
 | Checking a node inside a sparse directory | expands the index first | an error; `sparse-index` is not ported |
 
-Tree IDs that are only computed, not stored (`DryRun`, `Repair`,
-`verify_cache_tree`), use plain SHA-1 without collision detection; see
-`plan/csum-file.md`.
+Tree IDs use plain SHA-1 without collision detection, both those only
+computed here (`DryRun`, `Repair`, `verify_cache_tree`) and those stored
+through `odb::FileStore`; see `plan/csum-file.md`.
 
 ## Tests
 

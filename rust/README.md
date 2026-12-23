@@ -1,13 +1,20 @@
 # inkwell Rust workspace
 
-This workspace holds the Rust side of inkwell: the `inkwell` types library for
-the git and libgit2 conversions, and the Python extension module.
+This workspace holds the Rust side of inkwell: the `inkwell` library, which
+ports components of git and libgit2, and the Python extension module.
 
 | Crate | Path | What it is |
 |---|---|---|
 | `inkwell_native` | `rust/` (`src/`) | PyO3 extension, built by maturin as `inkwell._native` |
-| `inkwell-vcs` | `rust/inkwell` | Types needed for git and libgit2; imported as `inkwell` |
+| `inkwell-vcs` | `rust/inkwell` | The ported components and their types; imported as `inkwell` |
 | `layout_check` | `rust/layout-check` | Test helper: checks Rust layouts against a C compiler |
+
+## Ported components
+
+`repository::Repository` joins the main ones: the index (`read_cache`,
+`cache_tree`), the object store (`odb`) and lock files (`lockfile`).
+`plan/plan.md` lists every converted component with its page, and
+`plan/call_flow.md` shows which git commands they cover.
 
 ## Collections
 
@@ -53,7 +60,7 @@ are ported as owned Rust types in `inkwell::ewah` (see `plan/ewah.md`).
 **libgit2:** `git_oid`, `git_str_text_stats` and `git_str_bom_t`,
 `git_pool` and `struct git_pool_page`, and `git_bitvec`.
 
-### Not ported yet
+### Types not ported yet
 
 | Project | Component | Why it waits |
 |---|---|---|

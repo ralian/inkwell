@@ -26,9 +26,10 @@ bytes on, as `write_in_full` does in git. See `plan/lockfile.md`.
 
 `csum-file` picks its hash at run time from the repository, so it needs
 part of git's `hash.c`: `struct git_hash_algo` and `struct git_hash_ctx`.
-They are in `inkwell::hash`, over the `sha1` and `sha2` crates. The rest
-of `hash.c` (name and format-ID lookups, `null_oid`, hex helpers) comes
-with the `hash` component.
+They are in `inkwell::hash`, over the `sha1` and `sha2` crates, and the
+index and the object store use them too. Of the rest of `hash.c`, the lookups
+by name and by format ID are not ported. `oid_to_hex` from `hex.c` is
+`ObjectId`'s `Display`.
 
 | Git | Rust |
 |---|---|
@@ -52,7 +53,9 @@ Git's SHA-1 is SHA1DC, which detects collision attacks, and
 `unsafe_hash_algo` lets checksums use a faster plain SHA-1 instead.
 `csum-file` always asks for that one. `HashCtx` is only plain SHA-1, which
 gives the same digest as SHA1DC for any input that is not a collision
-attack. Object IDs will need SHA1DC; that comes with `sha1dc/sha1`.
+attack. Object IDs are computed with it as well (`odb::hash_object`), so
+unlike git, `inkwell` does not notice a collision attack in an object. That
+needs SHA1DC, from `sha1dc/sha1` or the `sha1-checked` crate.
 
 ## API
 

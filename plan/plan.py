@@ -78,9 +78,16 @@ omitted from the conversion lists.
   as one step. For each group, a suggested order inside it is given: at each
   step the next component is the one with the lowest ratio of unconverted
   dependencies to unconverted dependents, so widely used foundations like
-  `strbuf` come early. Anything a component needs that is still in C (listed
-  as "calls C") must be reached through a temporary FFI binding until that
-  component is converted too. Each group's total of such calls is shown.
+  `strbuf` come early. Anything a component needs that is converted after it
+  is listed as "calls C", and each group's total of such calls is shown.
+
+"Calls C" is the name from the first version of this plan, which proposed
+temporary FFI bindings. In practice no C is linked. A converted component
+takes what is missing as a trait that the caller implements
+(`odb::ObjectStore`, `read_cache::IndexRepository`), leaves the feature out,
+or returns an error. The port also no longer follows the levels strictly: it
+goes by the workflows in `plan/call_flow.md`, which also shows how far each
+command gets.
 
 ## Caveats
 
@@ -253,6 +260,97 @@ DATA_STRUCTURES: list[tuple[str, str, str, str | None, str]] = [
 ]
 
 
+# Converted components, besides those whose types are in DATA_STRUCTURES only.
+# (project, components, Rust module or crate, what is missing, page)
+PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
+    ("Git", ("block-sha1/sha1",), "`sha1` crate", "", "block-sha1.md"),
+    ("Git", ("sha256/block/sha256",), "`sha2` crate", "", "sha256.md"),
+    ("Git", ("ctype",), "`ctype`", "", "ctype.md"),
+    ("Git", ("hex-ll",), "`hex_ll`", "", "hex-ll.md"),
+    ("Git", ("parse",), "`parse`", "", "parse.md"),
+    ("Git", ("varint",), "`varint`", "", "varint.md"),
+    ("Git", ("wildmatch",), "`wildmatch`", "", "wildmatch.md"),
+    ("Git", ("linear-assignment",), "`linear_assignment`", "", "linear-assignment.md"),
+    ("Git", ("git-zlib",), "`zlib`", "", "git-zlib.md"),
+    ("Git", ("diff-delta",), "`diff`", "", "diff-delta.md"),
+    ("Git", ("patch-delta",), "`diff`", "", "patch-delta.md"),
+    ("Git", ("diffcore-delta",), "`diff`", "", "diffcore-delta.md"),
+    (
+        "Git",
+        ("ewah/bitmap", "ewah/ewah_bitmap", "ewah/ewah_io", "ewah/ewah_rlw"),
+        "`ewah`",
+        "",
+        "ewah.md",
+    ),
+    (
+        "Git",
+        (
+            "xdiff/xdiffi",
+            "xdiff/xemit",
+            "xdiff/xhistogram",
+            "xdiff/xmerge",
+            "xdiff/xpatience",
+            "xdiff/xprepare",
+            "xdiff/xutils",
+        ),
+        "`xdiff`",
+        "",
+        "xdiff.md",
+    ),
+    ("Git", ("csum-file",), "`csum_file`", "", "csum-file.md"),
+    ("Git", ("hash",), "`hash`", "SHA-1 collision detection", "csum-file.md"),
+    ("Git", ("lockfile",), "`lockfile`", "", "lockfile.md"),
+    ("Git", ("tempfile",), "`tempfile`", "cleanup after a signal", "lockfile.md"),
+    ("Git", ("statinfo",), "`statinfo`", "`struct stat_validity`", "read-cache.md"),
+    (
+        "Git",
+        ("read-cache",),
+        "`read_cache`, `verify_path`",
+        "split and sparse indexes, `core.ignoreCase`, resolve-undo, fsmonitor",
+        "read-cache.md",
+    ),
+    ("Git", ("cache-tree",), "`cache_tree`", "sparse directories", "cache-tree.md"),
+    (
+        "Git",
+        ("odb", "odb/source", "odb/source-files", "odb/source-loose"),
+        "`odb`",
+        "replaced objects, promisor remotes, streaming, listing objects",
+        "odb.md",
+    ),
+    (
+        "Git",
+        ("odb/source-packed", "packfile"),
+        "`odb`",
+        "multi-pack index, delta base cache, reading without an `.idx`",
+        "odb.md",
+    ),
+    (
+        "Git",
+        ("object-file",),
+        "`odb`, `repository`",
+        "`convert`, `fsck` checks, streaming, transactions",
+        "repository.md",
+    ),
+    (
+        "Git",
+        ("repository",),
+        "`repository`",
+        "discovery and configuration; the caller passes them",
+        "repository.md",
+    ),
+    ("libgit2", ("src/util/unix/map", "src/util/win32/map"), "`map`", "", "map.md"),
+    ("libgit2", ("src/util/varint",), "`varint`", "", "varint.md"),
+    ("libgit2", ("src/util/wildmatch",), "`wildmatch`", "", "wildmatch.md"),
+    (
+        "libgit2",
+        ("src/util/hash/rfc6234/sha224-256",),
+        "`sha2` crate",
+        "",
+        "sha256.md",
+    ),
+]
+
+
 def without_stdlib(
     nodes: set[str], edges: set[tuple[str, str]], skip: frozenset[str]
 ) -> tuple[set[str], set[tuple[str, str]]]:
@@ -288,6 +386,41 @@ def data_structures(graphs: dict[str, dict[str, str]]) -> list[str]:
         level = graphs[project].get(comp, "header")
         status = f"`{rust}`" if rust else "not yet"
         out.append(f"| {project} | `{comp}` | {level} | {ctypes} | {status} | {note} |")
+    out.append("")
+    return out
+
+
+def ported(graphs: dict[str, dict[str, str]]) -> list[str]:
+    """The section on converted components, checked against the graphs."""
+    unknown = [
+        name
+        for project, names, _, _, _ in PORTED
+        for name in names
+        if name not in graphs[project]
+    ]
+    if unknown:
+        raise ValueError(f"not in the graphs: {', '.join(unknown)}")
+    totals = [
+        f"{sum(len(names) for p, names, _, _, _ in PORTED if p == project)} of "
+        f"{len(levels)} {project} components"
+        for project, levels in graphs.items()
+    ]
+    out = [
+        "## Converted components",
+        "",
+        (
+            f"{' and '.join(totals)} are converted, in whole or in part. The "
+            "column of what is missing has only the main gaps; the page has "
+            "the rest. This list is maintained by hand in `plan/plan.py`. The "
+            "lists of levels below still contain these components."
+        ),
+        "",
+        "| Project | Components | Rust | Missing | Page |",
+        "|---|---|---|---|---|",
+    ]
+    for project, names, rust, missing, page in PORTED:
+        listed = ", ".join(f"`{name}`" for name in names)
+        out.append(f"| {project} | {listed} | {rust} | {missing} | `plan/{page}` |")
     out.append("")
     return out
 
@@ -387,12 +520,12 @@ def main() -> None:
         kept_nodes, kept_edges = without_stdlib(nodes, edges, STDLIB_COMPONENTS[title])
         loaded[title] = (kept_nodes, kept_edges, prefix)
     out = [INTRO, MAPPING]
-    out += data_structures(
-        {
-            title: component_levels(nodes, edges)
-            for title, (nodes, edges, _) in loaded.items()
-        }
-    )
+    graphs = {
+        title: component_levels(nodes, edges)
+        for title, (nodes, edges, _) in loaded.items()
+    }
+    out += data_structures(graphs)
+    out += ported(graphs)
     for title, _, prefix in PROJECTS:
         nodes, edges, _ = loaded[title]
         out += section(title, nodes, edges, prefix)

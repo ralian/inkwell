@@ -28,9 +28,16 @@ omitted from the conversion lists.
   as one step. For each group, a suggested order inside it is given: at each
   step the next component is the one with the lowest ratio of unconverted
   dependencies to unconverted dependents, so widely used foundations like
-  `strbuf` come early. Anything a component needs that is still in C (listed
-  as "calls C") must be reached through a temporary FFI binding until that
-  component is converted too. Each group's total of such calls is shown.
+  `strbuf` come early. Anything a component needs that is converted after it
+  is listed as "calls C", and each group's total of such calls is shown.
+
+"Calls C" is the name from the first version of this plan, which proposed
+temporary FFI bindings. In practice no C is linked. A converted component
+takes what is missing as a trait that the caller implements
+(`odb::ObjectStore`, `read_cache::IndexRepository`), leaves the feature out,
+or returns an error. The port also no longer follows the levels strictly: it
+goes by the workflows in `plan/call_flow.md`, which also shows how far each
+command gets.
 
 ## Caveats
 
@@ -140,6 +147,42 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | libgit2 | `src/util/sortedcache` | 4 | git_sortedcache | not yet | needs refcount, rwlock and filestamp types first |
 | libgit2 | `src/libgit2/cache` | 3 (cycle) | git_cache, git_cached_obj | not yet | object cache; the table inside it is a `HashMap` |
 | libgit2 | `src/libgit2/tree-cache` | 3 (cycle) | git_tree_cache | not yet |  |
+
+## Converted components
+
+38 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+
+| Project | Components | Rust | Missing | Page |
+|---|---|---|---|---|
+| Git | `block-sha1/sha1` | `sha1` crate |  | `plan/block-sha1.md` |
+| Git | `sha256/block/sha256` | `sha2` crate |  | `plan/sha256.md` |
+| Git | `ctype` | `ctype` |  | `plan/ctype.md` |
+| Git | `hex-ll` | `hex_ll` |  | `plan/hex-ll.md` |
+| Git | `parse` | `parse` |  | `plan/parse.md` |
+| Git | `varint` | `varint` |  | `plan/varint.md` |
+| Git | `wildmatch` | `wildmatch` |  | `plan/wildmatch.md` |
+| Git | `linear-assignment` | `linear_assignment` |  | `plan/linear-assignment.md` |
+| Git | `git-zlib` | `zlib` |  | `plan/git-zlib.md` |
+| Git | `diff-delta` | `diff` |  | `plan/diff-delta.md` |
+| Git | `patch-delta` | `diff` |  | `plan/patch-delta.md` |
+| Git | `diffcore-delta` | `diff` |  | `plan/diffcore-delta.md` |
+| Git | `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_io`, `ewah/ewah_rlw` | `ewah` |  | `plan/ewah.md` |
+| Git | `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils` | `xdiff` |  | `plan/xdiff.md` |
+| Git | `csum-file` | `csum_file` |  | `plan/csum-file.md` |
+| Git | `hash` | `hash` | SHA-1 collision detection | `plan/csum-file.md` |
+| Git | `lockfile` | `lockfile` |  | `plan/lockfile.md` |
+| Git | `tempfile` | `tempfile` | cleanup after a signal | `plan/lockfile.md` |
+| Git | `statinfo` | `statinfo` | `struct stat_validity` | `plan/read-cache.md` |
+| Git | `read-cache` | `read_cache`, `verify_path` | split and sparse indexes, `core.ignoreCase`, resolve-undo, fsmonitor | `plan/read-cache.md` |
+| Git | `cache-tree` | `cache_tree` | sparse directories | `plan/cache-tree.md` |
+| Git | `odb`, `odb/source`, `odb/source-files`, `odb/source-loose` | `odb` | replaced objects, promisor remotes, streaming, listing objects | `plan/odb.md` |
+| Git | `odb/source-packed`, `packfile` | `odb` | multi-pack index, delta base cache, reading without an `.idx` | `plan/odb.md` |
+| Git | `object-file` | `odb`, `repository` | `convert`, `fsck` checks, streaming, transactions | `plan/repository.md` |
+| Git | `repository` | `repository` | discovery and configuration; the caller passes them | `plan/repository.md` |
+| libgit2 | `src/util/unix/map`, `src/util/win32/map` | `map` |  | `plan/map.md` |
+| libgit2 | `src/util/varint` | `varint` |  | `plan/varint.md` |
+| libgit2 | `src/util/wildmatch` | `wildmatch` |  | `plan/wildmatch.md` |
+| libgit2 | `src/util/hash/rfc6234/sha224-256` | `sha2` crate |  | `plan/sha256.md` |
 
 ## Git
 
