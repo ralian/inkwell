@@ -79,6 +79,21 @@ uv sync
 uv run python -c "import inkwell._native as n; print(n.VERSION)"
 ```
 
+`inkwell.odb` has the object types and `hash_object` from `rust/inkwell`, and
+the `ObjectStore` base class for object stores written in Python:
+
+```python
+from inkwell.odb import HashAlgo, ObjectType, hash_object
+
+print(hash_object(HashAlgo.SHA1, ObjectType.BLOB, b"hello\n"))
+```
+
+Run the Python tests, which need `git` on the `PATH`, with:
+
+```sh
+uv run pytest
+```
+
 [maturin]: https://www.maturin.rs
 [PyO3]: https://pyo3.rs
 

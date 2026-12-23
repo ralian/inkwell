@@ -29,3 +29,7 @@ run = [
     "cargo clippy --locked --workspace --all-targets -- -D warnings",
     "cargo clippy --locked -p inkwell-vcs --no-default-features --features async --all-targets -- -D warnings",
 ]
+
+[tasks.test-python]
+description = "Rebuild the extension if needed and run the Python tests"
+run = "uv run --locked pytest"

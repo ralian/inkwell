@@ -1,10 +1,15 @@
-//! Native (Rust) components of Pyre, exposed to Python as `inkwell._native`.
+//! Native (Rust) components of inkwell, exposed to Python as `inkwell._native`.
 
 use pyo3::prelude::*;
+
+mod odb;
 
 #[pymodule]
 mod _native {
     use pyo3::prelude::*;
+
+    #[pymodule_export]
+    use crate::odb::{HashAlgo, ObjectId, ObjectType, hash_object};
 
     /// Version of the native extension crate.
     #[pymodule_export]
