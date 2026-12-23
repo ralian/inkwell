@@ -282,7 +282,20 @@ pub(crate) mod fs {
         std::fs::remove_file(path)
     }
 
-    #[cfg(unix)]
+    /// Opens `path`, then reads its metadata and contents from that one
+    /// descriptor, so that both are of the same file.
+    pub fn read_with_metadata(path: &Path) -> io::Result<(std::fs::Metadata, Vec<u8>)> {
+        let mut file = File::open(path)?;
+        let metadata = file.metadata()?;
+        let mut data = Vec::with_capacity(metadata.len() as usize);
+        io::Read::read_to_end(&mut file, &mut data)?;
+        Ok((metadata, data))
+    }
+
+    pub fn symlink_metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+        std::fs::symlink_metadata(path)
+    }
+
     pub fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
         std::fs::metadata(path)
     }
@@ -353,7 +366,20 @@ pub(crate) mod fs {
         tokio::fs::remove_file(path).await
     }
 
-    #[cfg(unix)]
+    /// Opens `path`, then reads its metadata and contents from that one
+    /// descriptor, so that both are of the same file.
+    pub async fn read_with_metadata(path: &Path) -> io::Result<(std::fs::Metadata, Vec<u8>)> {
+        let mut file = File::open(path).await?;
+        let metadata = file.metadata().await?;
+        let mut data = Vec::with_capacity(metadata.len() as usize);
+        tokio::io::AsyncReadExt::read_to_end(&mut file, &mut data).await?;
+        Ok((metadata, data))
+    }
+
+    pub async fn symlink_metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+        tokio::fs::symlink_metadata(path).await
+    }
+
     pub async fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
         tokio::fs::metadata(path).await
     }

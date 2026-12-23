@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 pub mod ewah;
+pub mod repo;
 pub mod xdiff;
 
 use std::path::PathBuf;

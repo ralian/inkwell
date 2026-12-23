@@ -32,12 +32,12 @@ cmd_add                                         [bin] builtin/add.c
 ├─ parse_pathspec                               pathspec.c
 ├─ repo_read_index_preload                      preload-index.c
 │  └─ repo_read_index                           repository.c
-│     └─ read_index_from → do_read_index        read-cache.c
+│     └─ read_index_from → do_read_index        read-cache.c                 ported
 │        ├─ xmmap(.git/index)                   wrapper.c
 │        ├─ verify_hdr (trailing hash)          hash.c                       ported (sha1 / sha2 crates)
-│        ├─ create_from_disk  (per entry)       read-cache.c, mem-pool.c     mem-pool ported
+│        ├─ create_from_disk  (per entry)       read-cache.c, mem-pool.c     ported
 │        └─ read_index_extension
-│           ├─ cache_tree_read  (TREE)          cache-tree.c
+│           ├─ cache_tree_read  (TREE)          cache-tree.c                 ported
 │           ├─ read_untracked_extension (UNTR)  dir.c                        ewah ported
 │           └─ read_link_extension (link)       split-index.c
 ├─ fill_directory                               dir.c
@@ -45,12 +45,12 @@ cmd_add                                         [bin] builtin/add.c
 │     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          wildmatch ported
 │     └─ match_pathspec                         dir.c, pathspec.c
 ├─ prune_directory                              [bin]
-├─ refresh_index                                read-cache.c
-│  └─ refresh_cache_ent → ie_match_stat         read-cache.c, statinfo.c
+├─ refresh_index                                read-cache.c                 ported
+│  └─ refresh_cache_ent → ie_match_stat         read-cache.c, statinfo.c     ported
 ├─ odb_transaction_begin                        odb/transaction.c
 ├─ add_files                                    [bin]
-│  └─ add_file_to_index → add_to_index          read-cache.c
-│     ├─ lstat, fill_stat_cache_info            statinfo.c
+│  └─ add_file_to_index → add_to_index          read-cache.c                 ported
+│     ├─ lstat, fill_stat_cache_info            statinfo.c                   ported
 │     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    (skip unchanged files)
 │     ├─ index_path → index_fd → index_core     object-file.c
 │     │  └─ index_mem
@@ -61,12 +61,12 @@ cmd_add                                         [bin] builtin/add.c
 │     │        └─ odb_source_loose_write_object odb/source-loose.c
 │     │           ├─ git_deflate                git-zlib.c                   ported
 │     │           └─ finalize_object_file       object-file.c                (rename tmp → objects/xx/…)
-│     └─ add_index_entry                        read-cache.c
+│     └─ add_index_entry                        read-cache.c                 ported
 │        └─ add_index_entry_with_check          (D/F conflict check, sorted insert)
 ├─ odb_transaction_commit_and_finalize          odb/transaction.c
-└─ write_locked_index                           read-cache.c
+└─ write_locked_index                           read-cache.c                 ported
    └─ do_write_locked_index → do_write_index
-      ├─ ce_write_entry  (per entry)            read-cache.c, csum-file.c
+      ├─ ce_write_entry  (per entry)            read-cache.c, csum-file.c    ported
       ├─ write_index_ext_header + cache_tree_write, write_untracked_extension, …
       ├─ finalize_hashfile                      csum-file.c                  ported (hash crates)
       └─ commit_locked_index → commit_lock_file lockfile.c                   (rename index.lock → index)
@@ -97,12 +97,12 @@ cmd_commit                                      [bin] builtin/commit.c
 │     └─ patch_delta  (packed, deltified)       patch-delta.c                ported
 ├─ prepare_index                                [bin]
 │  ├─ repo_hold_locked_index, repo_read_index   (as in git add)
-│  ├─ refresh_index                             read-cache.c
-│  ├─ cache_tree_update                         cache-tree.c
+│  ├─ refresh_index                             read-cache.c                 ported
+│  ├─ cache_tree_update                         cache-tree.c                 ported
 │  │  ├─ verify_cache  (no unmerged entries)
 │  │  └─ update_one  (recursive, per directory)
 │  │     └─ odb_write_object_ext(OBJ_TREE)      odb.c                        (as in git add)
-│  └─ write_locked_index                        read-cache.c
+│  └─ write_locked_index                        read-cache.c                 ported
 ├─ prepare_to_commit                            [bin]
 │  ├─ determine_author_info → fmt_ident         ident.c, date.c
 │  ├─ run_commit_hook("pre-commit")             hook.c → run-command.c
@@ -158,7 +158,7 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
    ├─ merge_working_tree                        [bin]
    │  ├─ repo_hold_locked_index                 lockfile.c
    │  ├─ repo_read_index_preload                (as in git add)
-   │  ├─ refresh_index                          read-cache.c
+   │  ├─ refresh_index                          read-cache.c                 ported
    │  ├─ init_tree_desc  (old and new tree)     tree-walk.c
    │  ├─ unpack_trees(2, trees, twoway_merge)   unpack-trees.c
    │  │  ├─ traverse_trees                      tree-walk.c
@@ -176,8 +176,8 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
    │  │           ├─ odb_read_object (blob)     odb.c                        (git_inflate, patch_delta: ported)
    │  │           ├─ convert_to_working_tree    convert.c, attr.c
    │  │           └─ create_file, fill_stat_cache_info  entry.c, statinfo.c
-   │  ├─ cache_tree_update                      cache-tree.c
-   │  ├─ write_locked_index                     read-cache.c                 (as in git add)
+   │  ├─ cache_tree_update                      cache-tree.c                 ported
+   │  ├─ write_locked_index                     read-cache.c                 ported (as in git add)
    │  └─ show_local_changes                     diff-lib.c → diff.c          (the "M file" list)
    ├─ orphaned_commit_warning  (detached only)  revision.c
    ├─ update_refs_for_switch                    [bin]
@@ -264,7 +264,7 @@ cmd_clone                                       [bin] builtin/clone.c
    ├─ repo_parse_tree_indirect                  tree.c → odb.c → packfile.c  (pack .idx lookup)
    ├─ unpack_trees(1, tree, oneway_merge)       unpack-trees.c               (as in git switch)
    │  └─ check_updates → checkout_entry         entry.c, parallel-checkout.c (every file is new)
-   ├─ write_locked_index                        read-cache.c
+   ├─ write_locked_index                        read-cache.c                 ported
    └─ run_hooks("post-checkout")                hook.c
 ```
 

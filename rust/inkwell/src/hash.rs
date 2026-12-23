@@ -177,10 +177,35 @@ impl ObjectId {
         HashAlgo::from_id(self.algo)
     }
 
+    /// `oidread`: the ID whose raw bytes start `raw`.
+    ///
+    /// * `algo`: the hash algorithm of the ID.
+    /// * `raw`: at least [`HashAlgo::rawsz`] bytes; `None` if shorter.
+    pub fn from_raw(algo: HashAlgo, raw: &[u8]) -> Option<Self> {
+        let raw = raw.get(..algo.rawsz())?;
+        let mut oid = algo.null_oid();
+        oid.hash[..raw.len()].copy_from_slice(raw);
+        Some(oid)
+    }
+
+    /// `is_null_oid`: whether every byte is zero, whatever the algorithm.
+    pub fn is_null(&self) -> bool {
+        self.hash == [0; GIT_MAX_RAWSZ]
+    }
+
     /// The meaningful bytes of `hash`: 20 for SHA-1, 32 for SHA-256, and
     /// all of it for an unknown algorithm.
     pub fn as_bytes(&self) -> &[u8] {
         let len = self.hash_algo().map_or(GIT_MAX_RAWSZ, HashAlgo::rawsz);
         &self.hash[..len]
+    }
+}
+
+/// `oid_to_hex`: the ID in lowercase hex.
+impl std::fmt::Display for ObjectId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_bytes()
+            .iter()
+            .try_for_each(|byte| write!(f, "{byte:02x}"))
     }
 }

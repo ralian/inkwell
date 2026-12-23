@@ -6,14 +6,16 @@
 //! and are checked against the C headers by `tests/git_layout.rs` and
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 //!
-//! File I/O in [`tempfile`], [`lockfile`] and [`csum_file`] is blocking with the `sync`
-//! feature (the default) and async on tokio with `async` (and
-//! `default-features = false`). If both are on, `sync` wins.
+//! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`read_cache`] and
+//! [`cache_tree`] is blocking with the `sync` feature (the default) and
+//! async on tokio with `async` (and `default-features = false`). If both are
+//! on, `sync` wins.
 
 #[cfg(not(any(feature = "sync", feature = "async")))]
 compile_error!("enable the `sync` or the `async` feature of inkwell-vcs");
 
 pub mod bitvec;
+pub mod cache_tree;
 pub mod collections;
 pub mod csum_file;
 pub mod ctype;
@@ -26,13 +28,17 @@ pub mod linear_assignment;
 pub mod lockfile;
 pub mod map;
 pub mod mem_pool;
+pub mod odb;
 pub mod oid;
 pub mod parse;
 pub mod pool;
+pub mod read_cache;
+pub mod statinfo;
 pub mod string_list;
 pub mod tempfile;
 pub mod tr2_tbuf;
 pub mod varint;
+pub mod verify_path;
 pub mod wildmatch;
 pub mod xdiff;
 pub mod zlib;
