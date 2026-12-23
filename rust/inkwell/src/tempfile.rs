@@ -9,15 +9,17 @@
 //! left behind where git would have removed it; `plan/lockfile.md` lists
 //! the cases.
 //!
-//! Only what [`crate::lockfile`] needs is ported: `create_tempfile_mode`,
-//! `register_tempfile`, `close_tempfile_gently`, `reopen_tempfile`,
-//! `rename_tempfile` and `delete_tempfile`. The `mks_tempfile_*` family
-//! (random names from a template) is not.
+//! Only what [`crate::lockfile`] and [`crate::odb`] need is ported:
+//! `create_tempfile_mode`, `register_tempfile`, `close_tempfile_gently`,
+//! `reopen_tempfile`, `rename_tempfile` and `delete_tempfile`, and
+//! [`TempFile::create_unique`] for the `mks_tempfile_*` family (random
+//! names from a template).
 //!
 //! With the `sync` feature (the default) the methods block and [`File`] is
 //! [`std::fs::File`]. With `async` instead they are `async fn`s on tokio and
 //! [`File`] is `tokio::fs::File`.
 
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -66,6 +68,9 @@ impl SharedRepository {
     }
 }
 
+/// How many names [`TempFile::create_unique`] tries.
+const UNIQUE_ATTEMPTS: u64 = 1 << 14;
+
 /// A file that is removed when dropped, unless it was renamed into place.
 #[derive(Debug)]
 pub struct TempFile {
@@ -96,6 +101,47 @@ impl TempFile {
         };
         adjust_shared_perm(&tempfile.path, shared).await?;
         Ok(tempfile)
+    }
+
+    /// `mks_tempfile_m`: create a file with a random name.
+    ///
+    /// * `dir`: the directory to create it in, which must exist.
+    /// * `prefix`: the start of the name; 16 hex digits follow.
+    /// * `mode`: permission bits before the umask.
+    /// * `shared`: `core.sharedRepository`, applied after creation.
+    pub async fn create_unique(
+        dir: &Path,
+        prefix: &str,
+        mode: u32,
+        shared: SharedRepository,
+    ) -> io::Result<Self> {
+        let random = RandomState::new();
+        for attempt in 0..UNIQUE_ATTEMPTS {
+            let path = dir.join(format!("{prefix}{:016x}", random.hash_one(attempt)));
+            match Self::create(&path, mode, shared).await {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                result => return result,
+            }
+        }
+        Err(io::ErrorKind::AlreadyExists.into())
+    }
+
+    /// `finalize_object_file`, without its collision check: close the file
+    /// and move it to `to`. A file that is already there is kept and this
+    /// one is removed.
+    ///
+    /// * `to`: the destination, on the same file system.
+    ///
+    /// File systems without hard links get a rename, which could replace a
+    /// file that appears at the same moment.
+    pub async fn persist_new(mut self, to: &Path) -> io::Result<()> {
+        self.close().await?;
+        match fs::hard_link(&self.path, to).await {
+            Ok(()) => self.delete().await,
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => self.delete().await,
+            Err(_) if fs::symlink_metadata(to).await.is_ok() => self.delete().await,
+            Err(_) => self.rename(to).await,
+        }
     }
 
     /// `close_tempfile_gently`: close the file but keep it on disk and
@@ -233,6 +279,7 @@ fn close_std(file: std::fs::File) -> io::Result<()> {
 /// so that the `maybe_async` code above is written once.
 #[cfg(feature = "sync")]
 pub(crate) mod fs {
+    use std::ffi::OsString;
     use std::io;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -282,6 +329,30 @@ pub(crate) mod fs {
         std::fs::remove_file(path)
     }
 
+    pub fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::hard_link(from, to)
+    }
+
+    pub fn create_dir(path: &Path) -> io::Result<()> {
+        std::fs::create_dir(path)
+    }
+
+    pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+        std::fs::canonicalize(path)
+    }
+
+    /// The names of the entries of a directory.
+    pub fn file_names(dir: &Path) -> io::Result<Vec<OsString>> {
+        std::fs::read_dir(dir)?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect()
+    }
+
+    /// Opens `path` for reading, for blocking use such as mapping it.
+    pub fn open_std(path: &Path) -> io::Result<std::fs::File> {
+        File::open(path)
+    }
+
     /// Opens `path`, then reads its metadata and contents from that one
     /// descriptor, so that both are of the same file.
     pub fn read_with_metadata(path: &Path) -> io::Result<(std::fs::Metadata, Vec<u8>)> {
@@ -312,6 +383,7 @@ pub(crate) mod fs {
 
 #[cfg(not(feature = "sync"))]
 pub(crate) mod fs {
+    use std::ffi::OsString;
     use std::io;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -364,6 +436,33 @@ pub(crate) mod fs {
 
     pub async fn remove_file(path: &Path) -> io::Result<()> {
         tokio::fs::remove_file(path).await
+    }
+
+    pub async fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+        tokio::fs::hard_link(from, to).await
+    }
+
+    pub async fn create_dir(path: &Path) -> io::Result<()> {
+        tokio::fs::create_dir(path).await
+    }
+
+    pub async fn canonicalize(path: &Path) -> io::Result<PathBuf> {
+        tokio::fs::canonicalize(path).await
+    }
+
+    /// The names of the entries of a directory.
+    pub async fn file_names(dir: &Path) -> io::Result<Vec<OsString>> {
+        let mut entries = tokio::fs::read_dir(dir).await?;
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await? {
+            names.push(entry.file_name());
+        }
+        Ok(names)
+    }
+
+    /// Opens `path` for reading, for blocking use such as mapping it.
+    pub async fn open_std(path: &Path) -> io::Result<std::fs::File> {
+        Ok(File::open(path).await?.into_std().await)
     }
 
     /// Opens `path`, then reads its metadata and contents from that one

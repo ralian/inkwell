@@ -7,7 +7,14 @@ import subprocess
 import pytest
 
 from inkwell import odb
-from inkwell.odb import HashAlgo, ObjectId, ObjectStore, ObjectType, hash_object
+from inkwell.odb import (
+    FileObjectStore,
+    HashAlgo,
+    ObjectId,
+    ObjectStore,
+    ObjectType,
+    hash_object,
+)
 
 ALGOS = [HashAlgo.SHA1, HashAlgo.SHA256]
 KINDS = [ObjectType.COMMIT, ObjectType.TREE, ObjectType.BLOB, ObjectType.TAG]
@@ -128,6 +135,80 @@ def test_object_store_subclass(algo):
     assert not store.is_replaced(oid)
 
 
+def git(root, *args, stdin=b""):
+    command = ["git", "-C", str(root), *args]
+    run = subprocess.run(command, input=stdin, capture_output=True, check=True)
+    return run.stdout
+
+
+@pytest.fixture
+def repo(algo, tmp_path):
+    git(tmp_path, "init", "-q", f"--object-format={algo.name}")
+    return tmp_path
+
+
+@pytest.fixture
+def store(repo, algo):
+    return FileObjectStore(repo / ".git" / "objects", algo)
+
+
+@pytest.mark.parametrize("data", [b"", b"a\0b", bytes(range(256)) * 999], ids=len)
+def test_file_store_writes_what_git_reads(repo, store, data):
+    oid = store.write_object(ObjectType.BLOB, data)
+    assert git(repo, "cat-file", "blob", str(oid)) == data
+    assert store.has_object(oid)
+    assert store.read_object(oid) == (ObjectType.BLOB, data)
+    assert store.write_object(ObjectType.BLOB, data) == oid
+    git(repo, "fsck", "--strict")
+
+
+def test_file_store_reads_what_git_packs(repo, store, algo):
+    lines = [b"line %d\n" % n for n in range(2000)]
+    blobs = [b"".join(lines[n:]) for n in range(20)]
+    write = ["hash-object", "-w", "--stdin"]
+    oids = [git(repo, *write, stdin=blob).decode().strip() for blob in blobs]
+    names = "".join(f"{oid}\n" for oid in oids).encode()
+    git(repo, "pack-objects", "-q", ".git/objects/pack/pack", stdin=names)
+    git(repo, "prune-packed")
+    assert git(repo, "count-objects").startswith(b"0 objects")
+    for oid, blob in zip(oids, blobs):
+        parsed = ObjectId.from_hex(algo, oid)
+        assert store.has_object(parsed)
+        assert store.read_object(parsed) == (ObjectType.BLOB, blob)
+
+
+def test_file_store_missing_object(store, algo):
+    missing = ObjectId.from_hex(algo, "1" * algo.hex_size)
+    assert not store.has_object(missing)
+    assert store.read_object(missing) is None
+
+
+def test_file_store_damaged_object(store):
+    oid = store.write_object(ObjectType.BLOB, b"data")
+    path = store.objects_dir / str(oid)[:2] / str(oid)[2:]
+    path.chmod(0o644)
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(OSError, match="corrupt"):
+        store.read_object(oid)
+
+
+def test_file_store_rejects_other_algorithm(store, algo):
+    other = next(a for a in ALGOS if a != algo)
+    oid = ObjectId(other, bytes(other.raw_size))
+    for method in (store.has_object, store.read_object):
+        with pytest.raises(ValueError, match=f"a {other.name} object ID"):
+            method(oid)
+
+
+def test_file_store_needs_a_directory(tmp_path):
+    with pytest.raises(FileNotFoundError):
+        FileObjectStore(tmp_path / "missing", HashAlgo.SHA1)
+    file = tmp_path / "file"
+    file.touch()
+    with pytest.raises(NotADirectoryError):
+        FileObjectStore(str(file), HashAlgo.SHA1)
+
+
 def test_object_store_is_abstract():
     with pytest.raises(TypeError):
         ObjectStore()  # ty: ignore[abstract-class-instantiation]
@@ -152,5 +233,9 @@ def test_docstrings_describe_arguments(value):
     if inspect.isroutine(value):
         parameters = inspect.signature(value).parameters.keys() - {"self"}
     else:
-        parameters = {"algo", "raw"} if value is ObjectId else set()
+        constructors = {
+            ObjectId: {"algo", "raw"},
+            FileObjectStore: {"objects_dir", "algo"},
+        }
+        parameters = constructors.get(value, set())
     assert [p for p in parameters if f"{p}: " not in value.__doc__] == []

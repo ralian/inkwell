@@ -96,7 +96,7 @@ message as its text.
 | Making a path absolute | `strbuf_add_absolute_path`, which prefers `$PWD` | `std::path::absolute` (from `getcwd`). Same file, but the spelling can differ when the working directory is reached through a symlink |
 | Backoff jitter | `rand()` seeded with the PID | an xorshift seeded with the PID. Same range and spread, not the same sequence |
 | `adjust_shared_perm` on directories | sets `g+s` and execute bits | not ported here; it belongs to `path.c` |
-| `mks_tempfile_*` (template names) | in `tempfile.c` | not ported yet: nothing here needs them |
+| `mks_tempfile_*` (template names) | in `tempfile.c` | `TempFile::create_unique(dir, prefix, mode, shared)`, with 16 random hex digits instead of `XXXXXX` |
 
 Signal cleanup is the main gap. To close it, port `sigchain` (already at
 level 0 of the plan) with a global list of the active `TempFile` paths,

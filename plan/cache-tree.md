@@ -10,8 +10,8 @@ Changing an entry invalidates the directories above it, so `git commit` and
 let tree = index.write_tree(&store, &WriteTreeOptions::default(), None).await?;
 ```
 
-It reads and writes objects through the `odb::ObjectStore` trait, since the
-object store is not ported; see `plan/read-cache.md`. Like `lockfile`, it
+It reads and writes objects through the `odb::ObjectStore` trait, which
+`odb::FileStore` implements; see `plan/odb.md`. Like `lockfile`, it
 is written once with `maybe-async`.
 
 ## API

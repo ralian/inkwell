@@ -25,7 +25,8 @@ pub fn patch(src: &[u8], delta: &[u8]) -> Option<Vec<u8>> {
     let (dst_size, n) = decode_size(rest)?;
     rest = rest.get(n..)?;
     let dst_size = usize::try_from(dst_size).ok()?;
-    let mut out = Vec::with_capacity(dst_size);
+    // `dst_size` is untrusted, so it does not decide the allocation alone.
+    let mut out = Vec::with_capacity(dst_size.min(src.len() + delta.len()));
 
     while let Some((&cmd, tail)) = rest.split_first() {
         rest = tail;

@@ -84,13 +84,17 @@ uv sync
 uv run python -c "import inkwell._native as n; print(n.VERSION)"
 ```
 
-`inkwell.odb` has the object types and `hash_object` from `rust/inkwell`, and
-the `ObjectStore` base class for object stores written in Python:
+`inkwell.odb` has the object types and `hash_object` from `rust/inkwell`.
+`FileObjectStore` reads the packs and loose objects of a repository and writes
+loose objects (`plan/odb.md` lists its limits), and `ObjectStore` is the base
+class for object stores written in Python:
 
 ```python
-from inkwell.odb import HashAlgo, ObjectType, hash_object
+from inkwell.odb import FileObjectStore, HashAlgo, ObjectType
 
-print(hash_object(HashAlgo.SHA1, ObjectType.BLOB, b"hello\n"))
+store = FileObjectStore(".git/objects", HashAlgo.SHA1)
+oid = store.write_object(ObjectType.BLOB, b"hello\n")
+print(oid, store.read_object(oid))
 ```
 
 Run the Python tests, which need `git` on the `PATH`, with:

@@ -182,6 +182,12 @@ impl Probe {
     }
 
     /// Compile and run the probe and compare. Panics listing every mismatch.
+    ///
+    /// The probe is written to a fixed path, named after this check, in
+    /// `CARGO_TARGET_TMPDIR` or the system's temporary directory. Two test
+    /// runs at the same time, such as the `sync` and `async` builds, overwrite
+    /// each other's probe and can fail with `ExecutableFileBusy`. Run them one
+    /// after the other; see `plan/odb.md`.
     pub fn run(&self) {
         let dir = std::env::var_os("CARGO_TARGET_TMPDIR")
             .map(PathBuf::from)

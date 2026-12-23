@@ -1,11 +1,15 @@
 //! `inkwell::odb` for Python, with the types from `inkwell::hash` that it
-//! needs. `inkwell/odb.py` re-exports all of it and defines the
-//! `ObjectStore` base class.
+//! needs. `inkwell/odb.py` re-exports it and defines the `ObjectStore` base
+//! class, and `FileObjectStore`, which wraps [`FileStore`].
 
+use std::io;
+use std::path::PathBuf;
+
+use inkwell::odb::ObjectStore;
 use inkwell::{hash, hex_ll, odb};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyType;
+use pyo3::types::{PyBytes, PyType};
 
 /// A hash algorithm that a repository can use.
 #[pyclass(
@@ -82,6 +86,17 @@ impl From<ObjectType> for odb::ObjectType {
             ObjectType::Tree => Self::Tree,
             ObjectType::Blob => Self::Blob,
             ObjectType::Tag => Self::Tag,
+        }
+    }
+}
+
+impl From<odb::ObjectType> for ObjectType {
+    fn from(kind: odb::ObjectType) -> Self {
+        match kind {
+            odb::ObjectType::Commit => Self::Commit,
+            odb::ObjectType::Tree => Self::Tree,
+            odb::ObjectType::Blob => Self::Blob,
+            odb::ObjectType::Tag => Self::Tag,
         }
     }
 }
@@ -192,4 +207,70 @@ impl ObjectId {
 pub fn hash_object(py: Python<'_>, algo: HashAlgo, kind: ObjectType, data: &[u8]) -> ObjectId {
     let oid = py.detach(|| odb::hash_object(algo.into(), kind.into(), data));
     ObjectId { algo, oid }
+}
+
+/// The store behind ``inkwell.odb.FileObjectStore``, which documents it.
+///
+/// Args:
+///     objects_dir: The object directory.
+///     algo: The repository's hash algorithm.
+#[pyclass(module = "inkwell._native", frozen)]
+pub struct FileStore {
+    algo: HashAlgo,
+    store: odb::FileStore,
+}
+
+impl FileStore {
+    fn check_algo(&self, oid: &ObjectId) -> PyResult<()> {
+        if oid.algo == self.algo {
+            return Ok(());
+        }
+        Err(PyValueError::new_err(format!(
+            "a {} object ID in a {} object store",
+            oid.algo.name(),
+            self.algo.name()
+        )))
+    }
+}
+
+#[pymethods]
+impl FileStore {
+    #[new]
+    fn new(py: Python<'_>, objects_dir: PathBuf, algo: HashAlgo) -> io::Result<Self> {
+        let store = py.detach(|| odb::FileStore::open(&objects_dir, algo.into()))?;
+        Ok(Self { algo, store })
+    }
+
+    #[getter]
+    fn objects_dir(&self) -> PathBuf {
+        self.store.objects_dir().to_owned()
+    }
+
+    #[getter]
+    fn hash_algo(&self) -> HashAlgo {
+        self.algo
+    }
+
+    fn has_object(&self, py: Python<'_>, oid: &ObjectId) -> PyResult<bool> {
+        self.check_algo(oid)?;
+        Ok(py.detach(|| self.store.has_object(&oid.oid))?)
+    }
+
+    fn read_object<'py>(
+        &self,
+        py: Python<'py>,
+        oid: &ObjectId,
+    ) -> PyResult<Option<(ObjectType, Bound<'py, PyBytes>)>> {
+        self.check_algo(oid)?;
+        let object = py.detach(|| self.store.read_object(&oid.oid))?;
+        Ok(object.map(|(kind, data)| (kind.into(), PyBytes::new(py, &data))))
+    }
+
+    fn write_object(&self, py: Python<'_>, kind: ObjectType, data: &[u8]) -> io::Result<ObjectId> {
+        let oid = py.detach(|| self.store.write_object(kind.into(), data))?;
+        Ok(ObjectId {
+            algo: self.algo,
+            oid,
+        })
+    }
 }

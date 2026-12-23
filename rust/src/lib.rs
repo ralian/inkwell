@@ -9,7 +9,7 @@ mod _native {
     use pyo3::prelude::*;
 
     #[pymodule_export]
-    use crate::odb::{HashAlgo, ObjectId, ObjectType, hash_object};
+    use crate::odb::{FileStore, HashAlgo, ObjectId, ObjectType, hash_object};
 
     /// Version of the native extension crate.
     #[pymodule_export]

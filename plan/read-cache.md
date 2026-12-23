@@ -11,7 +11,7 @@ the pieces of other components it cannot do without:
 | `inkwell::read_cache` | `read-cache.c`, `read-cache-ll.h`, `read-cache.h` |
 | `inkwell::statinfo` | `statinfo.c`, except `struct stat_validity` |
 | `inkwell::verify_path` | `verify_path` from `read-cache.c`; `is_ntfs_dotgit`, `is_ntfs_dotgitmodules` from `path.c`; `is_hfs_dotgit`, `is_hfs_dotgitmodules` from `utf8.c` |
-| `inkwell::odb` | the `ObjectStore` trait and `hash_object_file`; no object store |
+| `inkwell::odb` | the `ObjectStore` trait and `hash_object_file`; the store is described in `plan/odb.md` |
 
 ```rust
 let mut index = IndexState::read(HashAlgo::Sha1, &repo.index_file(), &ReadOptions::default()).await?;
