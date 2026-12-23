@@ -10,13 +10,16 @@
 //! | C file | Rust |
 //! |---|---|
 //! | `ewah/ewah_bitmap.c` | [`EwahBitmap`]: the compressed bitmap |
+//! | `ewah/bitmap.c` | [`Bitmap`]: the plain bitmap, and conversions to and from [`EwahBitmap`] |
 //! | `ewah/ewok_rlw.h`, `ewah/ewah_rlw.c` | [`ewah_rlw`]: marker words, and [`ewah_rlw::RlwIterator`], which walks a bitmap a group at a time |
 //!
 //! `plan/ewah.md` maps every C function to its Rust replacement.
 
+pub mod bitmap;
 pub mod ewah_bitmap;
 pub mod ewah_rlw;
 
+pub use bitmap::Bitmap;
 pub use ewah_bitmap::EwahBitmap;
 
 /// `eword_t`: the word type of all bitmaps.
@@ -24,11 +27,3 @@ pub type Eword = u64;
 
 /// `BITS_IN_EWORD`: the number of bits in an [`Eword`].
 pub const BITS_IN_EWORD: usize = Eword::BITS as usize;
-
-/// `struct bitmap`: an uncompressed bitmap.
-#[repr(C)]
-#[derive(Debug)]
-pub struct Bitmap {
-    pub words: *mut Eword,
-    pub word_alloc: usize,
-}

@@ -23,7 +23,6 @@ fn layouts_match_c() {
     layout!(p, ObjectId = "struct object_id" { hash, algo });
     layout!(p, MpBlock = "struct mp_block" { next_block, next_free, end, space });
     layout!(p, MemPool = "struct mem_pool" { mp_block, block_alloc, pool_alloc });
-    layout!(p, Bitmap = "struct bitmap" { words, word_alloc });
     layout!(p, Tr2Tbuf = "struct tr2_tbuf" { buf });
 
     p.constant("GIT_SHA1_RAWSZ", GIT_SHA1_RAWSZ as i128)

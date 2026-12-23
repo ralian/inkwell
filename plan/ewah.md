@@ -88,6 +88,59 @@ An iterator over an empty buffer starts with an empty group. Git leaves
 its fields uninitialised in that case; it cannot happen for bitmaps git
 builds.
 
+## `ewah/bitmap.c`
+
+`inkwell::ewah::Bitmap` is the plain, uncompressed bitmap. Bits can be set
+and cleared in any order. `rust/inkwell/tests/ewah_plain_bitmap.rs`
+compares every function with git's C code on random bitmaps, and on plain
+bitmaps built to equal, contain and be contained by EWAH bitmaps, so the
+equality and subset checks see both answers.
+
+| Git | Rust |
+|---|---|
+| `struct bitmap` | `Bitmap`, which owns a `Vec<Eword>` |
+| `bitmap_new` | `Bitmap::new` (and `Default`) |
+| `bitmap_word_alloc` | `Bitmap::with_capacity` |
+| `bitmap_dup` | `Clone` |
+| `bitmap_free` | `Drop` |
+| `bitmap_set`, `bitmap_unset`, `bitmap_get` | `Bitmap::set`, `unset`, `get` |
+| `bitmap_equals` | `PartialEq for Bitmap` |
+| `bitmap_equals_ewah` | `PartialEq<EwahBitmap> for Bitmap` |
+| `bitmap_is_subset(a, b)` | `!a.is_subset(&b)`: see below |
+| `ewah_bitmap_is_subset` | `EwahBitmap::is_subset_of` |
+| `bitmap_to_ewah` | `Bitmap::to_ewah` |
+| `ewah_to_bitmap` | `EwahBitmap::to_bitmap` |
+| `bitmap_and_not`, `bitmap_or` | `Bitmap::and_not`, `or` |
+| `bitmap_or_ewah` | `Bitmap::or_ewah` |
+| `bitmap_popcount` | `Bitmap::count_ones` |
+| `ewah_bitmap_popcount` | `EwahBitmap::count_ones` |
+| `bitmap_is_empty` | `Bitmap::is_empty` |
+| `words`, `word_alloc` fields | `words()`, `words().len()` |
+
+> [!WARNING]
+> **`bitmap_is_subset` returns the opposite of its name.** It returns 1 when
+> the first bitmap has a bit the second lacks, although its header comment
+> says it returns 1 for a subset. Git's caller relies on the real behaviour
+> (`c_not_p = bitmap_is_subset(c, p)` in `pack-bitmap-write.c`).
+> `Bitmap::is_subset` means what it says, so a port of such a call is
+> `!c.is_subset(&p)`. `ewah_bitmap_is_subset` is not inverted.
+
+### Differences that cannot be observed
+
+- **Word count.** Git allocates 32 words up front and grows by half again
+  (`ALLOC_GROW`); `Bitmap` stores only up to the highest word touched. The
+  extra words are always zero, and every comparison, count and conversion
+  treats missing words as zero, so only `words().len()` differs.
+- **`or_ewah` trusts the words, not the bit size.** Git sizes its array from
+  the EWAH bitmap's bit size and would write past it if the bit size were
+  too small; `or_ewah` grows to fit every word.
+
+### Kept from git
+
+- `to_ewah` of an empty bitmap is one empty word, with a bit size of 64.
+- `to_ewah` stops at the last non-zero word, so trailing zero words do not
+  count towards the bit size.
+
 ### Not tested
 
 A single marker holds up to 2³¹ − 1 literal words. Reaching that limit
