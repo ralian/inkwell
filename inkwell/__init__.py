@@ -1,3 +1,3 @@
-"""Inkwell: source-structure analysis for git and libgit2."""
+"""Inkwell: a Rust port of git and libgit2 components."""
 
 __version__ = "0.1"

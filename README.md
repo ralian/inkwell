@@ -1,14 +1,18 @@
 # inkwell
 
-Version 0.1. Source-structure analysis for git and libgit2.
+Version 0.1. A Rust port of git and libgit2 components, with Python bindings.
 
 The `git/` and `libgit2/` source trees are expected in the repository root
 (they are git-ignored).
 
 ## Translation-unit graphs
 
-`inkwell-tu-graph` (or `uv run python -m inkwell`) emits a Graphviz DOT graph whose nodes
-are translation units (`foo.c` + `foo.h`) and whose edges are direct
+The scripts that analyze the structure of the C sources are in `plan/`, next
+to the conversion plan they generate. They are not part of the `inkwell`
+package; run them from the repository root.
+
+`plan.tu_graph` emits a Graphviz DOT graph whose nodes are translation
+units (`foo.c` + `foo.h`) and whose edges are direct
 `#include` dependencies, clustered by directory. The git graph leaves out
 the command-line interface (`builtin/` and the standalone programs), and the
 libgit2 graph leaves out its `src/cli/` command-line tool. Email tooling
@@ -28,7 +32,7 @@ git and libgit2 graphs: `pkt-line`, `sideband`, protocol negotiation,
 ```sh
 uv sync
 
-uv run inkwell-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
+uv run python -m plan.tu_graph git -I . --exclude t --exclude contrib --exclude oss-fuzz \
     --exclude compat --exclude Documentation --exclude tools \
     --exclude compiler-tricks \
     --exclude builtin \
@@ -46,7 +50,7 @@ uv run inkwell-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuz
     --exclude levenshtein \
     --name git -o graphs/git.dot
 
-uv run inkwell-tu-graph libgit2 --src src --exclude src/cli \
+uv run python -m plan.tu_graph libgit2 --src src --exclude src/cli \
     --exclude src/libgit2/email \
     --exclude src/libgit2/transports/http \
     --exclude src/libgit2/transports/httpclient \
@@ -65,7 +69,8 @@ uv run inkwell-tu-graph libgit2 --src src --exclude src/cli \
     --exclude src/libgit2/streams/stransport \
     -I src/libgit2 -I src/util -I include --name libgit2 -o graphs/libgit2.dot
 
-uv run python -m inkwell.webserver_graph -o graphs/webserver.dot
+uv run python -m plan.webserver_graph -o graphs/webserver.dot
+uv run python -m plan.plan # plan/plan.md, from the git and libgit2 graphs
 ```
 
 ## Native (Rust) components

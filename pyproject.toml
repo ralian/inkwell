@@ -5,13 +5,10 @@ build-backend = "maturin"
 [project]
 name = "inkwell"
 version = "0.1"
-description = "Source-structure analysis for git and libgit2"
+description = "A Rust port of git and libgit2 components, with Python bindings"
 readme = "README.md"
 requires-python = ">=3.9"
 dependencies = []
-
-[project.scripts]
-inkwell-tu-graph = "inkwell.tu_graph:main"
 
 [tool.maturin]
 manifest-path = "rust/Cargo.toml"

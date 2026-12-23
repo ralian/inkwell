@@ -9,7 +9,7 @@ import os
 import sys
 from collections import defaultdict
 
-from inkwell.tu_graph import INCLUDE_RE, resolve, scan
+from plan.tu_graph import INCLUDE_RE, resolve, scan
 
 GIT_EXCLUDES = [
     "t",

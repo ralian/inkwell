@@ -1,4 +1,4 @@
-"""Topological ordering of a translation-unit graph produced by inkwell.tu_graph.
+"""Topological ordering of a translation-unit graph produced by plan.tu_graph.
 
 Edges A -> B mean "A depends on B". Cycles are collapsed into strongly
 connected components (SCCs), which must be converted together. Each SCC is
@@ -15,7 +15,7 @@ EDGE_RE = re.compile(r'^\s*"([^"]+)" -> "([^"]+)";')
 
 
 def read_dot(path):
-    """Return (nodes, edges) from a DOT file written by inkwell.tu_graph."""
+    """Return (nodes, edges) from a DOT file written by plan.tu_graph."""
     nodes, edges = set(), set()
     with open(path) as fh:
         for line in fh:
