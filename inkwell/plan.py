@@ -91,13 +91,16 @@ omitted from the conversion lists.
 - Email tooling is out of scope and excluded: git `mailinfo` and libgit2
   `src/libgit2/email`. Git `base85` (binary-patch encoding) is excluded
   with them.
+- Interactive staging is out of scope and excluded: `add-interactive` and
+  `add-patch`.
+- Terminal helpers are out of scope and excluded: `pager`, `editor`,
+  `prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
+  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
   `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
-  No other component depends on them. Terminal-facing helpers such as
-  `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
-  library code uses them too.
+  No other component depends on them.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
   `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in

@@ -1,6 +1,6 @@
 # Git plan components with no libgit2 counterpart
 
-Git’s plan has 275 components and libgit2’s has 165. The two trees use
+Git’s plan has 260 components and libgit2’s has 165. The two trees use
 different names for the same work (`read-cache` vs `index`, `fetch-pack`
 vs `fetch`, `revision` vs `revwalk`), so this list is grouped by
 subsystem. Both plans already leave out the command-line programs.
@@ -61,7 +61,6 @@ no `.bitmap` support and no `git gc`/`repack` stack.
   `unix-socket`, `unix-stream-server`
 - Index formats: `sparse-index`, `split-index`
 - Checkout machinery: `unpack-trees`, `entry`, `parallel-checkout`
-- Interactive staging: `add-interactive`, `add-patch`
 
 libgit2’s index understands the `TREE`, `REUC`, and `NAME` extensions.
 It has its own checkout and status APIs.
@@ -96,14 +95,11 @@ rerere.
   `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `trace2/tr2_tls`,
   `trace2/tr2_tmr`. libgit2 has a simpler `trace`.
 
-## Runtime and terminal helpers kept in the git plan
+## Runtime helpers kept in the git plan
 
-The plan keeps these because git library code still calls them:
-`parse-options`, `parse-options-cb`, `pager`, `color`, `column`,
-`editor`, `prompt`, `progress`, `help`, `advice`, `gettext`. Also
-process/setup pieces such as `run-command`, `sub-process`, `setup`,
-`environment`, `exec-cmd`, `common-init`, `common-exit`, `sigchain`,
-and `diagnose`.
+The plan keeps process/setup pieces such as `run-command`, `sub-process`,
+`setup`, `environment`, `exec-cmd`, `common-init`, `common-exit`,
+`sigchain`, and `diagnose`.
 
 ## Shared core
 

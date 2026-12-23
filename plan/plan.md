@@ -45,13 +45,16 @@ omitted from the conversion lists.
 - Email tooling is out of scope and excluded: git `mailinfo` and libgit2
   `src/libgit2/email`. Git `base85` (binary-patch encoding) is excluded
   with them.
+- Interactive staging is out of scope and excluded: `add-interactive` and
+  `add-patch`.
+- Terminal helpers are out of scope and excluded: `pager`, `editor`,
+  `prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
+  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
   `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
-  No other component depends on them. Terminal-facing helpers such as
-  `parse-options`, `pager`, `progress`, `color` and `prompt` stay, because
-  library code uses them too.
+  No other component depends on them.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
   `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in
@@ -110,9 +113,9 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 | Project | Component | Level | C types | Rust | Notes |
 |---|---|---|---|---|---|
-| Git | `hash` | 2 (cycle) | struct object_id | `inkwell::hash` |  |
-| Git | `strbuf` | 2 (cycle) | struct strbuf | `inkwell::collections` | buffer is `Vec<u8>`; APIs stay |
-| Git | `mem-pool` | 2 (cycle) | struct mem_pool, mp_block | `inkwell::mem_pool` |  |
+| Git | `hash` | 3 (cycle) | struct object_id | `inkwell::hash` |  |
+| Git | `strbuf` | 1 (cycle) | struct strbuf | `inkwell::collections` | buffer is `Vec<u8>`; APIs stay |
+| Git | `mem-pool` | 0 | struct mem_pool, mp_block | `inkwell::mem_pool` |  |
 | Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `inkwell::ewah` | also covers `ewah/bitmap` and `ewah/ewah_rlw` |
 | Git | `trace2/tr2_tbuf` | 0 | struct tr2_tbuf | `inkwell::tr2_tbuf` |  |
 | Git | `commit-slab.h` | header | define_commit_slab() | not yet | header only; becomes a `Vec` indexed by commit index |
@@ -127,221 +130,209 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Git
 
-275 components, 2515 dependencies, 9 levels, 3 cycle groups (largest: 174 components). Paths are relative to `git/`.
+260 components, 2193 dependencies, 10 levels, 4 cycle groups (largest: 151 components). Paths are relative to `git/`.
 
 | Level | Components |
 |---|---|
-| 0 | 27 |
-| 1 | 1 |
-| 2 | 174 |
-| 3 | 55 |
-| 4 | 10 |
-| 5 | 4 |
-| 6 | 2 |
-| 7 | 1 |
+| 0 | 28 |
+| 1 | 5 |
+| 2 | 7 |
+| 3 | 151 |
+| 4 | 52 |
+| 5 | 9 |
+| 6 | 4 |
+| 7 | 2 |
 | 8 | 1 |
+| 9 | 1 |
 
 ### Git level 0
 
-`block-sha1/sha1`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hex-ll`, `kwset`, `levenshtein`, `linear-assignment`, `patch-delta`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
+`block-sha1/sha1`, `ctype`, `diff-delta`, `diffcore-delta`, `ewah/bitmap`, `ewah/ewah_bitmap`, `ewah/ewah_rlw`, `git-zlib`, `hex-ll`, `kwset`, `linear-assignment`, `mem-pool`, `parse`, `patch-delta`, `sha1dc/ubc_check`, `sha256/block/sha256`, `sigchain`, `thread-utils`, `trace2/tr2_tbuf`, `varint`, `wildmatch`, `xdiff/xdiffi`, `xdiff/xemit`, `xdiff/xhistogram`, `xdiff/xmerge`, `xdiff/xpatience`, `xdiff/xprepare`, `xdiff/xutils`
 
 ### Git level 1
 
-`sha1dc/sha1`
+`rebase`, `sha1dc/sha1`
+
+**Cycle of 3 components**, suggested order (2 temporary calls into C):
+
+1. `date` (calls C: `strbuf`)
+2. `strbuf` (calls C: `utf8`)
+3. `utf8`
 
 ### Git level 2
 
-**Cycle of 174 components**, suggested order (260 temporary calls into C):
-
-1. `hex` (calls C: `hash`, `strbuf`)
-2. `sha1dc_git`
-3. `abspath` (calls C: `strbuf`)
-4. `gettext` (calls C: `environment`, `exec-cmd`, `utf8`)
-5. `mem-pool`
-6. `parse`
-7. `strbuf` (calls C: `date`, `utf8`)
-8. `json-writer`
-9. `trace2/tr2_cmd_name`
-10. `trace2/tr2_sid`
-11. `url`
-12. `utf8`
-13. `parse-options`
-14. `version`
-15. `hash` (calls C: `repository`)
-16. `hash-lookup`
-17. `quote` (calls C: `path`)
-18. `date` (calls C: `pager`)
-19. `write-or-die` (calls C: `run-command`)
-20. `tempfile` (calls C: `path`)
-21. `lockfile` (calls C: `repository`, `wrapper`)
-22. `symlinks` (calls C: `setup`)
-23. `trace` (calls C: `repository`, `setup`)
-24. `run-command` (calls C: `config`, `environment`, `exec-cmd`, `packfile`, `trace2`)
-25. `chdir-notify` (calls C: `path`)
-26. `copy` (calls C: `path`)
-27. `pkt-line` (calls C: `sideband`)
-28. `sub-process`
-29. `alias` (calls C: `config`)
-30. `config` (calls C: `advice`, `branch`, `color`, `convert`, `dir`, `environment`, `exec-cmd`, `object-name`, `odb`, `path`, `refs`, `repository`, `setup`, `trace2`)
-31. `urlmatch`
-32. `versioncmp`
-33. `color` (calls C: `editor`, `pager`)
-34. `advice` (calls C: `environment`, `help`)
-35. `ident` (calls C: `mailmap`)
-36. `trace2` (calls C: `repository`, `trace2/tr2_cfg`, `trace2/tr2_ctr`, `trace2/tr2_dst`, `trace2/tr2_sysenv`, `trace2/tr2_tls`, `trace2/tr2_tmr`)
-37. `wrapper`
-38. `progress` (calls C: `pager`, `repository`)
-39. `csum-file`
-40. `chunk-format`
-41. `list-objects-filter-options` (calls C: `object`, `promisor-remote`)
-42. `protocol` (calls C: `environment`)
-43. `xdiff-interface` (calls C: `environment`, `odb`)
-44. `repository` (calls C: `environment`, `hook`, `loose`, `object`, `odb`, `odb/source`, `path`, `promisor-remote`, `refs`, `remote`, `repo-settings`, `setup`, `sparse-index`, `submodule-config`)
-45. `fsmonitor-ipc`
-46. `fsmonitor-settings`
-47. `split-index`
-48. `path` (calls C: `dir`, `exec-cmd`, `odb`, `packfile`, `setup`, `submodule-config`, `worktree`)
-49. `environment` (calls C: `attr`, `branch`, `commit`, `convert`, `fmt-merge-msg`, `mailmap`, `object-name`, `pager`, `refs`, `repo-settings`, `setup`, `ws`)
-50. `exec-cmd`
-51. `prompt`
-52. `statinfo`
-53. `pager` (calls C: `editor`)
-54. `column`
-55. `editor`
-56. `hook` (calls C: `setup`)
-57. `help` (calls C: `refs`)
-58. `sideband`
-59. `tree` (calls C: `alloc`, `commit`, `object`, `object-name`, `odb`, `tree-walk`)
-60. `dir` (calls C: `convert`, `name-hash`, `object-file`, `pathspec`, `refs`, `setup`, `sparse-index`, `submodule-config`)
-61. `trace2/tr2_sysenv`
-62. `trace2/tr2_cfg`
-63. `trace2/tr2_dst`
-64. `gpg-interface` (calls C: `commit`)
-65. `tree-walk` (calls C: `object-file`, `odb`, `pathspec`)
-66. `refs` (calls C: `commit`, `fsck`, `object`, `object-name`, `odb`, `repo-settings`, `setup`, `submodule`, `worktree`)
-67. `setup` (calls C: `object-file`, `object-name`, `shallow`, `worktree`)
-68. `worktree` (calls C: `wt-status`)
-69. `odb` (calls C: `commit-graph`, `loose`, `midx`, `object`, `object-file`, `object-file-convert`, `object-name`, `odb/source-files`, `odb/source-inmemory`, `promisor-remote`, `replace-object`, `submodule`, `tmp-objdir`)
-70. `replace-object` (calls C: `commit`)
-71. `promisor-remote` (calls C: `packfile`, `transport`)
-72. `odb/transaction` (calls C: `odb/source`)
-73. `cache-tree` (calls C: `object-file`)
-74. `attr` (calls C: `object-name`, `revision`)
-75. `ws`
-76. `pathspec` (calls C: `read-cache`)
-77. `sparse-index` (calls C: `name-hash`)
-78. `merge-ll` (calls C: `convert`)
-79. `convert` (calls C: `object-file`)
-80. `name-hash` (calls C: `object`)
-81. `fsmonitor` (calls C: `object`)
-82. `resolve-undo` (calls C: `read-cache`)
-83. `userdiff` (calls C: `notes-cache`)
-84. `line-range`
-85. `odb/streaming` (calls C: `object`, `odb/source`)
-86. `blob` (calls C: `alloc`, `object`)
-87. `decorate` (calls C: `object`)
-88. `mailmap` (calls C: `object-name`)
-89. `refspec` (calls C: `remote`)
-90. `tag` (calls C: `alloc`, `commit`, `object`, `object-name`, `packfile`)
-91. `object` (calls C: `alloc`, `commit`, `commit-graph`, `object-file`)
-92. `alloc` (calls C: `commit`)
-93. `pack-objects` (calls C: `packfile`)
-94. `trailer` (calls C: `commit`)
-95. `diff` (calls C: `graph`, `object-file`, `object-name`, `packfile`, `revision`, `submodule`, `tmp-objdir`)
-96. `commit` (calls C: `add-interactive`, `commit-graph`, `commit-reach`, `notes`, `object-file`, `object-file-convert`, `object-name`, `revision`, `shallow`, `wt-status`)
-97. `patch-ids`
-98. `commit-reach` (calls C: `commit-graph`, `ref-filter`, `revision`)
-99. `object-name` (calls C: `midx`, `object-file-convert`, `pretty`, `remote`, `repo-settings`)
-100. `add-patch`
-101. `notes` (calls C: `object-file`)
-102. `notes-utils`
-103. `bloom` (calls C: `commit-graph`)
-104. `reflog-walk` (calls C: `revision`)
-105. `remote` (calls C: `connect`, `revision`, `transport`)
-106. `diff-merges` (calls C: `revision`)
-107. `graph` (calls C: `revision`)
-108. `line-log` (calls C: `revision`)
-109. `merge` (calls C: `unpack-trees`)
-110. `object-file` (calls C: `fsck`, `loose`, `object-file-convert`, `odb/source-loose`, `packfile`, `tmp-objdir`)
-111. `match-trees`
-112. `rerere`
-113. `loose` (calls C: `odb/source-files`)
-114. `object-file-convert`
-115. `odb/source` (calls C: `odb/source-files`, `packfile`)
-116. `submodule-config` (calls C: `submodule`)
-117. `submodule` (calls C: `revision`)
-118. `entry` (calls C: `parallel-checkout`)
-119. `parallel-checkout`
-120. `branch` (calls C: `sequencer`)
-121. `fsck` (calls C: `packfile`)
-122. `odb/source-inmemory`
-123. `unpack-trees` (calls C: `read-cache`)
-124. `reset`
-125. `merge-ort` (calls C: `revision`)
-126. `merge-ort-wrappers`
-127. `odb/source-loose` (calls C: `odb/source-files`)
-128. `packfile-list` (calls C: `packfile`)
-129. `preload-index` (calls C: `read-cache`)
-130. `read-cache` (calls C: `revision`)
-131. `apply`
-132. `connect` (calls C: `bundle-uri`, `transport`)
-133. `fetch-object-info`
-134. `pack-revindex` (calls C: `midx`, `packfile`)
-135. `midx` (calls C: `pack-bitmap`, `packfile`)
-136. `repo-settings`
-137. `packfile` (calls C: `commit-graph`, `odb/source-files`, `odb/source-packed`, `pack-mtimes`)
-138. `pack-mtimes`
-139. `repack`
-140. `odb/source-files`
-141. `tmp-objdir`
-142. `commit-graph` (calls C: `shallow`)
-143. `revision` (calls C: `bisect`, `grep`, `log-tree`, `pretty`)
-144. `add-interactive`
-145. `fmt-merge-msg`
-146. `list-objects-filter`
-147. `list-objects`
-148. `shallow`
-149. `pretty` (calls C: `log-tree`)
-150. `grep`
-151. `notes-cache`
-152. `range-diff`
-153. `bundle` (calls C: `connected`)
-154. `log-tree` (calls C: `sequencer`)
-155. `bisect`
-156. `pack-bitmap` (calls C: `pseudo-merge`)
-157. `odb/source-packed`
-158. `pseudo-merge`
-159. `wt-status` (calls C: `sequencer`)
-160. `ref-filter`
-161. `bundle-uri` (calls C: `fetch-pack`)
-162. `connected` (calls C: `transport`)
-163. `fetch-pack` (calls C: `fetch-negotiator`)
-164. `negotiator/default` (calls C: `fetch-negotiator`)
-165. `negotiator/noop` (calls C: `fetch-negotiator`)
-166. `fetch-negotiator` (calls C: `negotiator/skipping`)
-167. `negotiator/skipping`
-168. `rebase-interactive` (calls C: `sequencer`)
-169. `sequencer`
-170. `send-pack` (calls C: `transport`)
-171. `transport`
-172. `trace2/tr2_ctr` (calls C: `trace2/tr2_tls`)
-173. `trace2/tr2_tls` (calls C: `trace2/tr2_tmr`)
-174. `trace2/tr2_tmr`
+`abspath`, `ewah/ewah_io`, `json-writer`, `trace2/tr2_cmd_name`, `unix-socket`, `url`, `version`
 
 ### Git level 3
 
-`archive`, `blame`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ewah/ewah_io`, `ls-refs`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `parse-options-cb`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `rebase`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `server-info`, `sh-i18n--envsubst`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-socket`, `upload-pack`, `usage`
+**Cycle of 151 components**, suggested order (238 temporary calls into C):
+
+1. `hex` (calls C: `hash`)
+2. `sha1dc_git`
+3. `trace2/tr2_sid`
+4. `hash` (calls C: `repository`)
+5. `hash-lookup`
+6. `quote` (calls C: `path`)
+7. `write-or-die` (calls C: `run-command`)
+8. `csum-file`
+9. `tempfile` (calls C: `path`)
+10. `lockfile` (calls C: `repository`, `wrapper`)
+11. `symlinks` (calls C: `setup`)
+12. `trace` (calls C: `repository`, `setup`)
+13. `chdir-notify` (calls C: `path`)
+14. `copy` (calls C: `path`)
+15. `run-command` (calls C: `config`, `environment`, `exec-cmd`, `packfile`, `trace2`)
+16. `pkt-line` (calls C: `sideband`)
+17. `sub-process`
+18. `config` (calls C: `branch`, `convert`, `dir`, `environment`, `exec-cmd`, `object-name`, `odb`, `path`, `refs`, `repository`, `setup`, `trace2`)
+19. `urlmatch`
+20. `sideband`
+21. `versioncmp`
+22. `ident` (calls C: `mailmap`)
+23. `trace2` (calls C: `repository`, `trace2/tr2_cfg`, `trace2/tr2_ctr`, `trace2/tr2_dst`, `trace2/tr2_sysenv`, `trace2/tr2_tls`, `trace2/tr2_tmr`)
+24. `chunk-format`
+25. `wrapper`
+26. `list-objects-filter-options` (calls C: `object`, `promisor-remote`)
+27. `protocol` (calls C: `environment`)
+28. `xdiff-interface` (calls C: `environment`, `odb`)
+29. `environment` (calls C: `attr`, `branch`, `commit`, `convert`, `fmt-merge-msg`, `mailmap`, `object-name`, `path`, `refs`, `repo-settings`, `repository`, `setup`, `ws`)
+30. `statinfo` (calls C: `repository`)
+31. `repository` (calls C: `hook`, `loose`, `object`, `odb`, `odb/source`, `path`, `promisor-remote`, `refs`, `remote`, `repo-settings`, `setup`, `sparse-index`, `submodule-config`)
+32. `fsmonitor-ipc`
+33. `fsmonitor-settings`
+34. `split-index`
+35. `path` (calls C: `dir`, `exec-cmd`, `odb`, `packfile`, `setup`, `submodule-config`, `worktree`)
+36. `exec-cmd`
+37. `hook` (calls C: `setup`)
+38. `gpg-interface` (calls C: `commit`, `dir`)
+39. `tree` (calls C: `alloc`, `commit`, `object`, `object-name`, `odb`, `tree-walk`)
+40. `refs` (calls C: `commit`, `fsck`, `object`, `object-name`, `odb`, `repo-settings`, `setup`, `submodule`, `worktree`)
+41. `dir` (calls C: `convert`, `name-hash`, `object-file`, `pathspec`, `setup`, `sparse-index`, `submodule-config`)
+42. `trace2/tr2_sysenv`
+43. `trace2/tr2_cfg`
+44. `trace2/tr2_dst`
+45. `tree-walk` (calls C: `object-file`, `odb`, `pathspec`)
+46. `setup` (calls C: `object-file`, `object-name`, `shallow`, `worktree`)
+47. `worktree` (calls C: `wt-status`)
+48. `odb` (calls C: `commit-graph`, `loose`, `midx`, `object`, `object-file`, `object-file-convert`, `object-name`, `odb/source-files`, `odb/source-inmemory`, `promisor-remote`, `replace-object`, `submodule`, `tmp-objdir`)
+49. `replace-object` (calls C: `commit`)
+50. `promisor-remote` (calls C: `packfile`, `transport`)
+51. `odb/transaction` (calls C: `odb/source`)
+52. `cache-tree` (calls C: `object-file`)
+53. `attr` (calls C: `object-name`, `revision`)
+54. `ws`
+55. `pathspec` (calls C: `read-cache`)
+56. `sparse-index` (calls C: `name-hash`)
+57. `merge-ll` (calls C: `convert`)
+58. `convert` (calls C: `object-file`)
+59. `name-hash` (calls C: `object`)
+60. `fsmonitor` (calls C: `object`)
+61. `resolve-undo` (calls C: `read-cache`)
+62. `userdiff` (calls C: `notes-cache`)
+63. `line-range`
+64. `odb/streaming` (calls C: `object`, `odb/source`)
+65. `blob` (calls C: `alloc`, `object`)
+66. `decorate` (calls C: `object`)
+67. `mailmap` (calls C: `object-name`)
+68. `refspec` (calls C: `remote`)
+69. `tag` (calls C: `alloc`, `commit`, `object`, `object-name`, `packfile`)
+70. `object` (calls C: `alloc`, `commit`, `commit-graph`, `object-file`)
+71. `alloc` (calls C: `commit`)
+72. `commit` (calls C: `commit-graph`, `commit-reach`, `diff`, `notes`, `object-file`, `object-file-convert`, `object-name`, `revision`, `shallow`, `wt-status`)
+73. `trailer`
+74. `commit-reach` (calls C: `commit-graph`, `ref-filter`, `revision`)
+75. `object-name` (calls C: `midx`, `object-file-convert`, `pretty`, `remote`, `repo-settings`)
+76. `notes` (calls C: `object-file`)
+77. `notes-utils`
+78. `diff` (calls C: `graph`, `object-file`, `packfile`, `revision`, `submodule`, `tmp-objdir`)
+79. `patch-ids`
+80. `bloom` (calls C: `commit-graph`)
+81. `pack-objects` (calls C: `packfile`)
+82. `reflog-walk` (calls C: `revision`)
+83. `remote` (calls C: `connect`, `revision`, `transport`)
+84. `diff-merges` (calls C: `revision`)
+85. `graph` (calls C: `revision`)
+86. `line-log` (calls C: `revision`)
+87. `merge` (calls C: `unpack-trees`)
+88. `object-file` (calls C: `fsck`, `loose`, `object-file-convert`, `odb/source-loose`, `packfile`, `tmp-objdir`)
+89. `match-trees`
+90. `rerere`
+91. `loose` (calls C: `odb/source-files`)
+92. `object-file-convert`
+93. `odb/source` (calls C: `odb/source-files`, `packfile`)
+94. `submodule-config` (calls C: `submodule`)
+95. `submodule` (calls C: `revision`)
+96. `entry` (calls C: `parallel-checkout`)
+97. `parallel-checkout`
+98. `branch` (calls C: `sequencer`)
+99. `fsck` (calls C: `packfile`)
+100. `odb/source-inmemory`
+101. `unpack-trees` (calls C: `read-cache`)
+102. `reset`
+103. `merge-ort` (calls C: `revision`)
+104. `merge-ort-wrappers`
+105. `odb/source-loose` (calls C: `odb/source-files`)
+106. `packfile-list` (calls C: `packfile`)
+107. `connect` (calls C: `bundle-uri`, `transport`)
+108. `fetch-object-info`
+109. `pack-revindex` (calls C: `midx`, `packfile`)
+110. `midx` (calls C: `pack-bitmap`, `packfile`)
+111. `repo-settings`
+112. `packfile` (calls C: `commit-graph`, `odb/source-files`, `odb/source-packed`, `pack-mtimes`)
+113. `pack-mtimes`
+114. `repack`
+115. `odb/source-files`
+116. `tmp-objdir`
+117. `commit-graph` (calls C: `shallow`)
+118. `connected` (calls C: `transport`)
+119. `revision` (calls C: `bisect`, `grep`, `log-tree`, `pretty`, `read-cache`)
+120. `fmt-merge-msg`
+121. `list-objects-filter`
+122. `list-objects`
+123. `bundle`
+124. `shallow`
+125. `pretty` (calls C: `log-tree`)
+126. `grep`
+127. `notes-cache`
+128. `read-cache` (calls C: `preload-index`)
+129. `apply`
+130. `preload-index`
+131. `range-diff`
+132. `fetch-pack` (calls C: `fetch-negotiator`)
+133. `bundle-uri`
+134. `log-tree` (calls C: `sequencer`)
+135. `bisect`
+136. `pack-bitmap` (calls C: `pseudo-merge`)
+137. `odb/source-packed`
+138. `pseudo-merge`
+139. `wt-status` (calls C: `sequencer`)
+140. `ref-filter`
+141. `negotiator/default` (calls C: `fetch-negotiator`)
+142. `negotiator/noop` (calls C: `fetch-negotiator`)
+143. `fetch-negotiator` (calls C: `negotiator/skipping`)
+144. `negotiator/skipping`
+145. `rebase-interactive` (calls C: `sequencer`)
+146. `sequencer`
+147. `send-pack` (calls C: `transport`)
+148. `transport`
+149. `trace2/tr2_ctr` (calls C: `trace2/tr2_tls`)
+150. `trace2/tr2_tls` (calls C: `trace2/tr2_tmr`)
+151. `trace2/tr2_tmr`
+
+### Git level 4
+
+`archive`, `blame`, `checkout`, `combine-diff`, `common-exit`, `common-init`, `delta-islands`, `diff-lib`, `diff-no-index`, `diffcore-break`, `diffcore-order`, `diffcore-pickaxe`, `diffcore-rename`, `diffcore-rotate`, `dir-iterator`, `ls-refs`, `merge-blobs`, `midx-write`, `notes-merge`, `pack-bitmap-write`, `pack-check`, `pack-refs`, `pack-write`, `path-walk`, `protocol-caps`, `prune-packed`, `reachable`, `reflog`, `refs/debug`, `refs/iterator`, `refs/packed-backend`, `refs/ref-cache`, `refs/reftable-backend`, `repack-cruft`, `repack-filtered`, `repack-geometry`, `repack-midx`, `repack-promisor`, `replay`, `server-info`, `sh-i18n--envsubst`, `trace2/tr2_tgt_event`, `trace2/tr2_tgt_normal`, `trace2/tr2_tgt_perf`, `transport-helper`, `tree-diff`, `tree-verify`, `unix-stream-server`, `upload-pack`, `usage`
 
 **Cycle of 2 components**, suggested order (1 temporary call into C):
 
 1. `reftable/basics` (calls C: `reftable/system`)
 2. `reftable/system`
 
-### Git level 4
-
-`archive-tar`, `archive-zip`, `diagnose`, `refs/files-backend`, `reftable/blocksource`, `reftable/error`, `reftable/record`, `reftable/tree`, `serve`, `unix-stream-server`
-
 ### Git level 5
+
+`archive-tar`, `archive-zip`, `diagnose`, `refs/files-backend`, `reftable/blocksource`, `reftable/error`, `reftable/record`, `reftable/tree`, `serve`
+
+### Git level 6
 
 `reftable/pq`
 
@@ -351,15 +342,15 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 2. `reftable/iter` (calls C: `reftable/table`)
 3. `reftable/table`
 
-### Git level 6
+### Git level 7
 
 `reftable/merged`, `reftable/writer`
 
-### Git level 7
+### Git level 8
 
 `reftable/stack`
 
-### Git level 8
+### Git level 9
 
 `reftable/fsck`
 

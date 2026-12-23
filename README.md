@@ -12,7 +12,11 @@ are translation units (`foo.c` + `foo.h`) and whose edges are direct
 `#include` dependencies, clustered by directory. The git graph leaves out
 the command-line interface (`builtin/` and the standalone programs), and the
 libgit2 graph leaves out its `src/cli/` command-line tool. Email tooling
-(`mailinfo`, libgit2 `email`) and git `base85` are also left out.
+(`mailinfo`, libgit2 `email`), git `base85`, interactive staging
+(`add-interactive`, `add-patch`), and terminal helpers (`pager`, `editor`,
+`prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
+`alias`, `parse-options`, `parse-options-cb`, `levenshtein`) are also left
+out.
 
 Smart HTTP and the same-layer web stack (HTTP clients and servers, TLS,
 HTTP authentication, dumb-HTTP walkers) live in `graphs/webserver.dot`.
@@ -34,6 +38,12 @@ uv run inkwell-tu-graph git -I . --exclude t --exclude contrib --exclude oss-fuz
     --exclude remote-curl --exclude scalar --exclude shell \
     --exclude walker --exclude credential \
     --exclude base85 --exclude mailinfo \
+    --exclude add-interactive --exclude add-patch \
+    --exclude pager --exclude editor --exclude prompt \
+    --exclude color --exclude column --exclude progress \
+    --exclude help --exclude advice --exclude gettext \
+    --exclude alias --exclude parse-options --exclude parse-options-cb \
+    --exclude levenshtein \
     --name git -o graphs/git.dot
 
 uv run inkwell-tu-graph libgit2 --src src --exclude src/cli \
