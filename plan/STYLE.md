@@ -1,0 +1,4 @@
+* Use comments sparingly, if comments are needed to explain a code section, it should be rethought.
+* On the other hand, ensure all public-facing Rust and Python API elements have docstrings and arg docs.
+* Avoid raw loops when possible: use Iterator Adapters, Consumers, and Falliable Loops when sensible
+* Prefer `Option<()>` over `bool` in APIs. Git uses `bool` 0 / -1 judiciously, but we can use modern rust.

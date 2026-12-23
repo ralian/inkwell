@@ -128,8 +128,9 @@ khash/libgit2's X31 string hash only fed the C tables, so they go away with
 those tables. Git's `oidhash` copies the first bytes of an object ID; in
 Rust, `ObjectId` and `GitOid` implement `Hash`.
 
-SHA-256 matches a SHA-256 implementation. SHA1DC is collision-detecting
-SHA-1 and does not match plain SHA-1. The standard library has neither, so
+Plain SHA-1 is the `sha1` crate (`block-sha1/sha1`). SHA-256 matches a
+SHA-256 implementation. SHA1DC is collision-detecting SHA-1 and does not
+match plain SHA-1. The standard library has neither SHA-256 nor SHA1DC, so
 those hash translation units stay in the conversion lists.
 
 | C type | Rust |

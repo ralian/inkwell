@@ -8,6 +8,8 @@ description = "Types needed for the git and libgit2 conversions"
 name = "inkwell"
 
 [dependencies]
+sha1 = "0.11"
 
 [dev-dependencies]
 layout_check = { path = "../layout-check" }
+sha1 = "0.11"
