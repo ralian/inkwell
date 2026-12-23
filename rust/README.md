@@ -1,6 +1,6 @@
-# Pyre Rust workspace
+# inkwell Rust workspace
 
-This workspace holds the Rust side of Pyre: the `inkwell` types library for
+This workspace holds the Rust side of inkwell: the `inkwell` types library for
 the git and libgit2 conversions, and the Python extension module.
 
 | Crate | Path | What it is |

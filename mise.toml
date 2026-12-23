@@ -1,0 +1,31 @@
+# Tools and tasks for inkwell. Run `mise run setup` once, then `mise run check`.
+
+[tools]
+rust = { version = "stable", components = "clippy,rustfmt" }
+uv = "latest" # also provides Python, from .python-version
+
+[tasks.setup]
+description = "Fetch dependencies and build the inkwell Python extension"
+run = [
+    "cargo fetch --locked --manifest-path rust/Cargo.toml",
+    "uv sync --locked",
+]
+
+[tasks.check]
+description = "Run all lints (rustfmt and clippy)"
+depends = ["check:*"]
+
+[tasks."check:fmt"]
+description = "Check Rust formatting"
+dir = "{{config_root}}/rust"
+run = "cargo fmt --all --check"
+
+# The `sync` and `async` features of inkwell-vcs are alternatives, so each gets
+# its own clippy run.
+[tasks."check:clippy"]
+description = "Run clippy on the sync (default) and async builds, denying warnings"
+dir = "{{config_root}}/rust"
+run = [
+    "cargo clippy --locked --workspace --all-targets -- -D warnings",
+    "cargo clippy --locked -p inkwell-vcs --no-default-features --features async --all-targets -- -D warnings",
+]

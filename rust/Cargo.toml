@@ -2,7 +2,7 @@
 name = "inkwell_native"
 version = "0.1.0"
 edition = "2024"
-description = "Native (Rust) components of Pyre"
+description = "Native (Rust) components of inkwell"
 publish = false
 
 [lib]

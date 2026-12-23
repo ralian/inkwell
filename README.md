@@ -1,4 +1,4 @@
-# Pyre
+# inkwell
 
 Version 0.1. Source-structure analysis for git and libgit2.
 
