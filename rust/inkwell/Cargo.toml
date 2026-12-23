@@ -8,19 +8,29 @@ description = "Types needed for the git and libgit2 conversions"
 name = "inkwell"
 
 [dependencies]
+maybe-async = "0.2.11"
 memmap2 = "0.9"
 regex = "1.13"
 sha1 = "0.11"
 sha2 = "0.11"
+tokio = { version = "1.55.0", features = ["fs", "time", "io-util"], optional = true }
 zlib-rs = "0.6"
 
 [dev-dependencies]
 layout_check = { path = "../layout-check" }
 sha1 = "0.11"
 sha2 = "0.11"
+tokio = { version = "1.55.0", features = ["rt", "macros", "fs", "time", "io-util"] }
 
 [target."cfg(unix)".dependencies]
 libc = "0.2"
 
 [target."cfg(windows)".dependencies]
 windows-sys = { version = "0.59", features = ["Win32_System_SystemInformation"] }
+
+[features]
+default = ["sync"]
+# Blocking file I/O. Turns `maybe-async` code into plain functions.
+sync = ["maybe-async/is_sync"]
+# Async file I/O on tokio. Build with `default-features = false`.
+async = ["dep:tokio"]

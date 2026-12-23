@@ -1,0 +1,380 @@
+//! Temporary files that are removed unless they are renamed into place,
+//! from git's `tempfile.c` and `tempfile.h`.
+//!
+//! A [`TempFile`] owns a path on disk. Dropping it closes the file and
+//! removes the path; [`TempFile::rename`] moves it into place and gives up
+//! that ownership. This replaces git's `tempfile_list` and its `atexit`
+//! handler for every exit that runs destructors. Signals, `abort` and
+//! `std::process::exit` run no destructors, so a temporary file can be
+//! left behind where git would have removed it; `plan/lockfile.md` lists
+//! the cases.
+//!
+//! Only what [`crate::lockfile`] needs is ported: `create_tempfile_mode`,
+//! `register_tempfile`, `close_tempfile_gently`, `reopen_tempfile`,
+//! `rename_tempfile` and `delete_tempfile`. The `mks_tempfile_*` family
+//! (random names from a template) is not.
+//!
+//! With the `sync` feature (the default) the methods block and [`File`] is
+//! [`std::fs::File`]. With `async` instead they are `async fn`s on tokio and
+//! [`File`] is `tokio::fs::File`.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+pub use fs::File;
+
+/// `core.sharedRepository`: extra permission bits given to files the
+/// repository creates.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SharedRepository {
+    /// `umask` or `false`: leave the mode the process umask gave.
+    #[default]
+    Umask,
+    /// `group` or `true`: add `0660`.
+    Group,
+    /// `all`, `world` or `everybody`: add `0664`.
+    Everybody,
+    /// An octal mode such as `0640`: set exactly these bits. Git stores it
+    /// as the negated mode.
+    Exact(u32),
+}
+
+impl SharedRepository {
+    /// `calc_shared_perm`: the mode a file with `mode` should get.
+    ///
+    /// * `mode`: the file's current `st_mode`.
+    ///
+    /// Write bits are only added if the owner can write, and execute bits
+    /// follow the read bits if the owner can execute.
+    pub fn calc_perm(self, mode: u32) -> u32 {
+        let mut tweak = match self {
+            Self::Umask => return mode,
+            Self::Group => 0o660,
+            Self::Everybody => 0o664,
+            Self::Exact(bits) => bits,
+        };
+        if mode & 0o200 == 0 {
+            tweak &= !0o222;
+        }
+        if mode & 0o100 != 0 {
+            tweak |= (tweak & 0o444) >> 2;
+        }
+        match self {
+            Self::Exact(_) => (mode & !0o777) | tweak,
+            _ => mode | tweak,
+        }
+    }
+}
+
+/// A file that is removed when dropped, unless it was renamed into place.
+#[derive(Debug)]
+pub struct TempFile {
+    path: PathBuf,
+    file: Option<File>,
+    armed: bool,
+}
+
+#[maybe_async::maybe_async]
+impl TempFile {
+    /// `create_tempfile_mode`: create `path`, which must not exist, open
+    /// for reading and writing.
+    ///
+    /// * `path`: the file to create; made absolute against the current
+    ///   directory, so later changes of directory do not move it.
+    /// * `mode`: permission bits before the umask, usually `0o666`.
+    /// * `shared`: `core.sharedRepository`, applied after creation.
+    ///
+    /// Fails with [`io::ErrorKind::AlreadyExists`] if `path` exists. If the
+    /// permissions cannot be adjusted, the file is removed again.
+    pub async fn create(path: &Path, mode: u32, shared: SharedRepository) -> io::Result<Self> {
+        let path = std::path::absolute(path)?;
+        let file = fs::create_new(&path, mode).await?;
+        let tempfile = Self {
+            path,
+            file: Some(file),
+            armed: true,
+        };
+        adjust_shared_perm(&tempfile.path, shared).await?;
+        Ok(tempfile)
+    }
+
+    /// `close_tempfile_gently`: close the file but keep it on disk and
+    /// owned. Does nothing if it is already closed.
+    ///
+    /// The file stays owned on failure, so dropping it still removes it.
+    pub async fn close(&mut self) -> io::Result<()> {
+        match self.file.take() {
+            Some(file) => fs::close(file).await,
+            None => Ok(()),
+        }
+    }
+
+    /// `reopen_tempfile`: open a closed file again for writing, truncated.
+    ///
+    /// # Panics
+    ///
+    /// If the file is still open.
+    pub async fn reopen(&mut self) -> io::Result<&mut File> {
+        assert!(self.file.is_none(), "reopen called for an open temporary file");
+        let file = fs::open_truncate(&self.path).await?;
+        Ok(self.file.insert(file))
+    }
+
+    /// `rename_tempfile`: close the file and rename it to `to`, which then
+    /// is no longer removed.
+    ///
+    /// * `to`: the destination, on the same file system.
+    ///
+    /// On failure the temporary file is removed and the error from closing
+    /// or renaming is returned.
+    pub async fn rename(mut self, to: &Path) -> io::Result<()> {
+        self.close().await?;
+        fs::rename(&self.path, to).await?;
+        self.armed = false;
+        Ok(())
+    }
+
+    /// `delete_tempfile`: close and remove the file, reporting errors that
+    /// dropping it would ignore. A file that is already gone is not an
+    /// error.
+    pub async fn delete(mut self) -> io::Result<()> {
+        self.armed = false;
+        let closed = self.close().await;
+        let removed = match fs::remove_file(&self.path).await {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+            other => other,
+        };
+        closed.and(removed)
+    }
+}
+
+impl TempFile {
+    /// `register_tempfile`: take ownership of `path`, which something else
+    /// already created and closed, so that it is removed on drop.
+    ///
+    /// * `path`: the file; made absolute against the current directory.
+    pub fn register(path: &Path) -> io::Result<Self> {
+        Ok(Self {
+            path: std::path::absolute(path)?,
+            file: None,
+            armed: true,
+        })
+    }
+
+    /// `get_tempfile_path`: the absolute path of the file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// `get_tempfile_fd`: the open file, or `None` after
+    /// [`TempFile::close`].
+    pub fn file(&mut self) -> Option<&mut File> {
+        self.file.as_mut()
+    }
+}
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        if self.armed {
+            drop(self.file.take());
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
+}
+
+/// `adjust_shared_perm` for a regular file. The directory case belongs to
+/// `path.c` and is not ported here.
+#[maybe_async::maybe_async]
+async fn adjust_shared_perm(path: &Path, shared: SharedRepository) -> io::Result<()> {
+    if shared == SharedRepository::Umask {
+        return Ok(());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        const S_IFMT: u32 = 0o170000;
+        let old = fs::metadata(path).await?.permissions().mode();
+        let new = shared.calc_perm(old);
+        if (old ^ new) & !S_IFMT != 0 {
+            let perms = std::fs::Permissions::from_mode(new & !S_IFMT);
+            fs::set_permissions(path, perms).await?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
+}
+
+/// Closes `file` and reports the error from `close(2)`, which dropping a
+/// [`std::fs::File`] ignores. On NFS that is where a failed write shows up.
+fn close_std(file: std::fs::File) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::IntoRawFd;
+        let fd = file.into_raw_fd();
+        // SAFETY: `into_raw_fd` gave us sole ownership of `fd`, and it is
+        // closed exactly once, here.
+        if unsafe { libc::close(fd) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        drop(file);
+        Ok(())
+    }
+}
+
+/// The file-system calls, blocking or on tokio, behind one set of names
+/// so that the `maybe_async` code above is written once.
+#[cfg(feature = "sync")]
+pub(crate) mod fs {
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    pub use std::fs::File;
+
+    /// `open(O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode)`.
+    pub fn create_new(path: &Path, mode: u32) -> io::Result<File> {
+        let mut options = std::fs::OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
+        #[cfg(not(unix))]
+        let _ = mode;
+        options.open(path)
+    }
+
+    /// `open(O_WRONLY | O_TRUNC)`.
+    pub fn open_truncate(path: &Path) -> io::Result<File> {
+        std::fs::OpenOptions::new().write(true).truncate(true).open(path)
+    }
+
+    pub fn close(file: File) -> io::Result<()> {
+        super::close_std(file)
+    }
+
+    pub fn write_all(file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        io::Write::write_all(file, bytes)
+    }
+
+    pub fn read(path: &Path) -> io::Result<Vec<u8>> {
+        std::fs::read(path)
+    }
+
+    pub fn read_link(path: &Path) -> io::Result<PathBuf> {
+        std::fs::read_link(path)
+    }
+
+    pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+        std::fs::rename(from, to)
+    }
+
+    pub fn remove_file(path: &Path) -> io::Result<()> {
+        std::fs::remove_file(path)
+    }
+
+    #[cfg(unix)]
+    pub fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+        std::fs::metadata(path)
+    }
+
+    #[cfg(unix)]
+    pub fn set_permissions(path: &Path, perms: std::fs::Permissions) -> io::Result<()> {
+        std::fs::set_permissions(path, perms)
+    }
+
+    pub fn sleep(duration: Duration) {
+        std::thread::sleep(duration)
+    }
+}
+
+#[cfg(not(feature = "sync"))]
+pub(crate) mod fs {
+    use std::io;
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use tokio::io::AsyncWriteExt;
+
+    pub use tokio::fs::File;
+
+    /// `open(O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, mode)`.
+    pub async fn create_new(path: &Path, mode: u32) -> io::Result<File> {
+        let mut options = tokio::fs::OpenOptions::new();
+        options.read(true).write(true).create_new(true);
+        #[cfg(unix)]
+        options.mode(mode);
+        #[cfg(not(unix))]
+        let _ = mode;
+        options.open(path).await
+    }
+
+    /// `open(O_WRONLY | O_TRUNC)`.
+    pub async fn open_truncate(path: &Path) -> io::Result<File> {
+        tokio::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)
+            .await
+    }
+
+    /// Waits for buffered writes, then closes the file.
+    pub async fn close(mut file: File) -> io::Result<()> {
+        file.flush().await?;
+        super::close_std(file.into_std().await)
+    }
+
+    pub async fn write_all(file: &mut File, bytes: &[u8]) -> io::Result<()> {
+        file.write_all(bytes).await
+    }
+
+    pub async fn read(path: &Path) -> io::Result<Vec<u8>> {
+        tokio::fs::read(path).await
+    }
+
+    pub async fn read_link(path: &Path) -> io::Result<PathBuf> {
+        tokio::fs::read_link(path).await
+    }
+
+    pub async fn rename(from: &Path, to: &Path) -> io::Result<()> {
+        tokio::fs::rename(from, to).await
+    }
+
+    pub async fn remove_file(path: &Path) -> io::Result<()> {
+        tokio::fs::remove_file(path).await
+    }
+
+    #[cfg(unix)]
+    pub async fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
+        tokio::fs::metadata(path).await
+    }
+
+    #[cfg(unix)]
+    pub async fn set_permissions(path: &Path, perms: std::fs::Permissions) -> io::Result<()> {
+        tokio::fs::set_permissions(path, perms).await
+    }
+
+    pub async fn sleep(duration: Duration) {
+        tokio::time::sleep(duration).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SharedRepository;
+
+    #[test]
+    fn calc_perm_matches_calc_shared_perm() {
+        assert_eq!(SharedRepository::Umask.calc_perm(0o100644), 0o100644);
+        assert_eq!(SharedRepository::Group.calc_perm(0o100644), 0o100664);
+        assert_eq!(SharedRepository::Group.calc_perm(0o100444), 0o100444);
+        assert_eq!(SharedRepository::Group.calc_perm(0o100755), 0o100775);
+        assert_eq!(SharedRepository::Everybody.calc_perm(0o100600), 0o100664);
+        assert_eq!(SharedRepository::Exact(0o640).calc_perm(0o100666), 0o100640);
+        assert_eq!(SharedRepository::Exact(0o640).calc_perm(0o100755), 0o100750);
+        assert_eq!(SharedRepository::Exact(0o660).calc_perm(0o100444), 0o100440);
+    }
+}

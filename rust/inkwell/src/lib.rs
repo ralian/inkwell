@@ -5,6 +5,13 @@
 //! Remaining types that still have to match C layouts are `#[repr(C)]`
 //! and are checked against the C headers by `tests/git_layout.rs` and
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
+//!
+//! File I/O in [`tempfile`] and [`lockfile`] is blocking with the `sync`
+//! feature (the default) and async on tokio with `async` (and
+//! `default-features = false`). If both are on, `sync` wins.
+
+#[cfg(not(any(feature = "sync", feature = "async")))]
+compile_error!("enable the `sync` or the `async` feature of inkwell-vcs");
 
 pub mod bitvec;
 pub mod collections;
@@ -15,12 +22,14 @@ pub mod git_str;
 pub mod hash;
 pub mod hex_ll;
 pub mod linear_assignment;
+pub mod lockfile;
 pub mod map;
 pub mod mem_pool;
 pub mod oid;
 pub mod parse;
 pub mod pool;
 pub mod string_list;
+pub mod tempfile;
 pub mod tr2_tbuf;
 pub mod varint;
 pub mod wildmatch;
