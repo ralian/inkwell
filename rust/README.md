@@ -1,19 +1,18 @@
 # Pyre Rust workspace
 
-This workspace holds the Rust side of Pyre: the Rust ports of git and
-libgit2, and the Python extension module.
+This workspace holds the Rust side of Pyre: the `inkwell` types library for
+the git and libgit2 conversions, and the Python extension module.
 
 | Crate | Path | What it is |
 |---|---|---|
 | `pyre_native` | `rust/` (`src/`) | PyO3 extension, built by maturin as `pyre._native` |
-| `pyre_git` | `rust/git` | Rust ports of git's C components |
-| `pyre_libgit2` | `rust/libgit2` | Rust ports of libgit2's C components |
+| `inkwell-vcs` | `rust/inkwell` | Types needed for git and libgit2; imported as `inkwell` |
 | `layout_check` | `rust/layout-check` | Test helper: checks Rust layouts against a C compiler |
 
 ## Collections
 
-C containers map to standard-library types. The modules keep the git and
-libgit2 names as aliases:
+C containers map to standard-library types. `inkwell::collections` keeps the
+git and libgit2 names as aliases:
 
 | C type | Rust |
 |---|---|
@@ -30,13 +29,15 @@ libgit2 names as aliases:
 `HashMap` and `HashSet` use the standard hasher. Git's FNV-1a helpers and
 khash/libgit2's X31 string hash only fed the C tables.
 
+Git `struct object_id` is `ObjectId`. libgit2 `git_oid` is `GitOid`. The two
+C layouts differ, so both types stay.
+
 ## Remaining `#[repr(C)]` types
 
 Types that still have to match a C layout stay `#[repr(C)]`, with the same
 fields, order, and names as the C structs. Layouts are checked against the
-C headers by `tests/layout.rs`.
+C headers by `tests/git_layout.rs` and `tests/libgit2_layout.rs`.
 
-- Each remaining module mirrors one C translation unit or header.
 - Field types are raw pointers, `std::ffi` integers, and
   `Option<unsafe extern "C" fn(..)>` for function pointers. A C field
   named `type` is `type_` in Rust.
@@ -45,12 +46,12 @@ C headers by `tests/layout.rs`.
 - Constants that go with the structs (`GIT_MAX_RAWSZ`, `GIT_OID_MAX_SIZE`,
   and so on) are ported alongside them.
 
-**git** (`pyre_git`): `struct object_id` (`hash`), `mem_pool` and
-`mp_block`, the EWAH bitmaps (`ewah_bitmap`, `ewah_iterator`,
-`ewah_or_iterator`, `bitmap`), and `tr2_tbuf`.
+**git:** `struct object_id` (`hash`), `mem_pool` and `mp_block`, the EWAH
+bitmaps (`ewah_bitmap`, `ewah_iterator`, `ewah_or_iterator`, `bitmap`),
+and `tr2_tbuf`.
 
-**libgit2** (`pyre_libgit2`): `git_oid`, `git_str_text_stats` and
-`git_str_bom_t`, `git_pool` and `struct git_pool_page`, and `git_bitvec`.
+**libgit2:** `git_oid`, `git_str_text_stats` and `git_str_bom_t`,
+`git_pool` and `struct git_pool_page`, and `git_bitvec`.
 
 ### Not ported yet
 
@@ -89,10 +90,10 @@ C headers by `tests/layout.rs`.
 cd rust && cargo test --workspace
 ```
 
-The layout tests (`git/tests/layout.rs`, `libgit2/tests/layout.rs`) write a
-small C program that includes the real headers, compile it with `$CC` (or
-`cc`), run it, and compare every remaining `#[repr(C)]` type's size,
-alignment and field offsets, and the related constants, with the Rust
-definitions. Every mismatch is reported. They need the `git/` and
-`libgit2/` source trees in the repository root and fail if they are
-missing.
+The layout tests (`inkwell/tests/git_layout.rs`,
+`inkwell/tests/libgit2_layout.rs`) write a small C program that includes the
+real headers, compile it with `$CC` (or `cc`), run it, and compare every
+remaining `#[repr(C)]` type's size, alignment and field offsets, and the
+related constants, with the Rust definitions. Every mismatch is reported.
+They need the `git/` and `libgit2/` source trees in the repository root and
+fail if they are missing.

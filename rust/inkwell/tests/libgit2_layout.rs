@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
+use inkwell::{bitvec::*, git_str::*, oid::*, pool::*};
 use layout_check::{Probe, layout};
-use pyre_libgit2::{bitvec::*, git_str::*, oid::*, pool::*};
 
 /// Extract `struct name { ... };` from a C source file.
 fn struct_definition(source: &str, name: &str) -> String {

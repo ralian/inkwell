@@ -2,8 +2,7 @@
 
 use std::ffi::c_uint;
 
-/// `git_str`: a growable byte buffer.
-pub type GitStr = Vec<u8>;
+pub use crate::collections::GitStr;
 
 /// `git_str_bom_t`: byte order marks recognised at the start of text.
 #[repr(C)]

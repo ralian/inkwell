@@ -13,5 +13,5 @@ crate-type = ["cdylib"]
 pyo3 = { version = "0.30.1", features = ["extension-module", "abi3-py39"] }
 
 [workspace]
-members = [".", "git", "libgit2", "layout-check"]
+members = [".", "inkwell", "layout-check"]
 resolver = "3"

@@ -153,23 +153,23 @@ with locking and a memory budget; the table inside it is a `HashMap`.
 # collection modules that now alias standard-library types.
 # (project, component, C types, Rust module or None, note)
 DATA_STRUCTURES: list[tuple[str, str, str, str | None, str]] = [
-    ("Git", "hash", "struct object_id", "pyre_git::hash", ""),
+    ("Git", "hash", "struct object_id", "inkwell::hash", ""),
     (
         "Git",
         "strbuf",
         "struct strbuf",
-        "pyre_git::strbuf",
+        "inkwell::collections",
         "buffer is `Vec<u8>`; APIs stay",
     ),
-    ("Git", "mem-pool", "struct mem_pool, mp_block", "pyre_git::mem_pool", ""),
+    ("Git", "mem-pool", "struct mem_pool, mp_block", "inkwell::mem_pool", ""),
     (
         "Git",
         "ewah/ewah_bitmap",
         "struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`)",
-        "pyre_git::ewah",
+        "inkwell::ewah",
         "also covers `ewah/bitmap` and `ewah/ewah_rlw`",
     ),
-    ("Git", "trace2/tr2_tbuf", "struct tr2_tbuf", "pyre_git::tr2_tbuf", ""),
+    ("Git", "trace2/tr2_tbuf", "struct tr2_tbuf", "inkwell::tr2_tbuf", ""),
     (
         "Git",
         "commit-slab.h",
@@ -181,28 +181,28 @@ DATA_STRUCTURES: list[tuple[str, str, str, str | None, str]] = [
         "libgit2",
         "src/libgit2/oid",
         "git_oid",
-        "pyre_libgit2::oid",
+        "inkwell::oid",
         "struct is in `include/git2/oid.h`",
     ),
     (
         "libgit2",
         "src/util/str",
         "git_str, git_str_text_stats, git_str_bom_t",
-        "pyre_libgit2::git_str",
+        "inkwell::git_str",
         "buffer is `Vec<u8>`; APIs stay",
     ),
     (
         "libgit2",
         "src/util/pool",
         "git_pool, struct git_pool_page",
-        "pyre_libgit2::pool",
+        "inkwell::pool",
         "normal build; not the `GIT_DEBUG_POOL` variant",
     ),
     (
         "libgit2",
         "src/util/bitvec.h",
         "git_bitvec",
-        "pyre_libgit2::bitvec",
+        "inkwell::bitvec",
         "header only",
     ),
     (
@@ -247,7 +247,7 @@ def data_structures(graphs: dict[str, dict[str, str]]) -> list[str]:
         "",
         (
             "Collection types are aliases of standard-library containers in "
-            "`rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`). "
+            "`rust/inkwell` (`inkwell-vcs`, imported as `inkwell`). "
             "Types that still have to match a C layout are `#[repr(C)]`. "
             "`cargo test --workspace` (in `rust/`) checks those layouts "
             "against the real C headers."

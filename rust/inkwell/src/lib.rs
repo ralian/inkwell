@@ -1,21 +1,18 @@
-//! Rust ports of git's C components.
+//! Types needed for the git and libgit2 conversions.
 //!
 //! Collection types are aliases of standard-library containers
 //! (`HashMap`, `HashSet`, `Vec`, `BTreeMap`, `BTreeSet`, `BinaryHeap`).
 //! Remaining types that still have to match C layouts are `#[repr(C)]`
-//! and are checked against the C headers by `tests/layout.rs`.
+//! and are checked against the C headers by `tests/git_layout.rs` and
+//! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 
-pub mod cbtree;
+pub mod bitvec;
+pub mod collections;
 pub mod ewah;
+pub mod git_str;
 pub mod hash;
-pub mod hashmap;
 pub mod mem_pool;
-pub mod oid_array;
-pub mod oidmap;
-pub mod oidtree;
-pub mod prio_queue;
-pub mod strbuf;
+pub mod oid;
+pub mod pool;
 pub mod string_list;
-pub mod strmap;
-pub mod strvec;
 pub mod tr2_tbuf;

@@ -1,9 +1,11 @@
 [package]
-name = "pyre_libgit2"
+name = "inkwell-vcs"
 version = "0.1.0"
 edition = "2024"
-description = "Rust ports of libgit2's C components"
-publish = false
+description = "Types needed for the git and libgit2 conversions"
+
+[lib]
+name = "inkwell"
 
 [dependencies]
 

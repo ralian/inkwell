@@ -9,6 +9,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
+name = "inkwell-vcs"
+version = "0.1.0"
+dependencies = [
+ "layout_check",
+]
+
+[[package]]
 name = "layout_check"
 version = "0.1.0"
 
@@ -94,20 +101,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
-]
-
-[[package]]
-name = "pyre_git"
-version = "0.1.0"
-dependencies = [
- "layout_check",
-]
-
-[[package]]
-name = "pyre_libgit2"
-version = "0.1.0"
-dependencies = [
- "layout_check",
 ]
 
 [[package]]

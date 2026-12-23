@@ -101,22 +101,22 @@ with locking and a memory budget; the table inside it is a `HashMap`.
 
 ## Phase 1: data structures
 
-Collection types are aliases of standard-library containers in `rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`). Types that still have to match a C layout are `#[repr(C)]`. `cargo test --workspace` (in `rust/`) checks those layouts against the real C headers.
+Collection types are aliases of standard-library containers in `rust/inkwell` (`inkwell-vcs`, imported as `inkwell`). Types that still have to match a C layout are `#[repr(C)]`. `cargo test --workspace` (in `rust/`) checks those layouts against the real C headers.
 
 9 of 14 ported. This list is maintained by hand in `pyre/plan.py`.
 
 | Project | Component | Level | C types | Rust | Notes |
 |---|---|---|---|---|---|
-| Git | `hash` | 2 (cycle) | struct object_id | `pyre_git::hash` |  |
-| Git | `strbuf` | 2 (cycle) | struct strbuf | `pyre_git::strbuf` | buffer is `Vec<u8>`; APIs stay |
-| Git | `mem-pool` | 2 (cycle) | struct mem_pool, mp_block | `pyre_git::mem_pool` |  |
-| Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `pyre_git::ewah` | also covers `ewah/bitmap` and `ewah/ewah_rlw` |
-| Git | `trace2/tr2_tbuf` | 0 | struct tr2_tbuf | `pyre_git::tr2_tbuf` |  |
+| Git | `hash` | 2 (cycle) | struct object_id | `inkwell::hash` |  |
+| Git | `strbuf` | 2 (cycle) | struct strbuf | `inkwell::collections` | buffer is `Vec<u8>`; APIs stay |
+| Git | `mem-pool` | 2 (cycle) | struct mem_pool, mp_block | `inkwell::mem_pool` |  |
+| Git | `ewah/ewah_bitmap` | 0 | struct ewah_bitmap, ewah_iterator, ewah_or_iterator, bitmap (`ewah/ewok.h`) | `inkwell::ewah` | also covers `ewah/bitmap` and `ewah/ewah_rlw` |
+| Git | `trace2/tr2_tbuf` | 0 | struct tr2_tbuf | `inkwell::tr2_tbuf` |  |
 | Git | `commit-slab.h` | header | define_commit_slab() | not yet | header only; becomes a `Vec` indexed by commit index |
-| libgit2 | `src/libgit2/oid` | 3 (cycle) | git_oid | `pyre_libgit2::oid` | struct is in `include/git2/oid.h` |
-| libgit2 | `src/util/str` | 3 (cycle) | git_str, git_str_text_stats, git_str_bom_t | `pyre_libgit2::git_str` | buffer is `Vec<u8>`; APIs stay |
-| libgit2 | `src/util/pool` | 3 (cycle) | git_pool, struct git_pool_page | `pyre_libgit2::pool` | normal build; not the `GIT_DEBUG_POOL` variant |
-| libgit2 | `src/util/bitvec.h` | header | git_bitvec | `pyre_libgit2::bitvec` | header only |
+| libgit2 | `src/libgit2/oid` | 3 (cycle) | git_oid | `inkwell::oid` | struct is in `include/git2/oid.h` |
+| libgit2 | `src/util/str` | 3 (cycle) | git_str, git_str_text_stats, git_str_bom_t | `inkwell::git_str` | buffer is `Vec<u8>`; APIs stay |
+| libgit2 | `src/util/pool` | 3 (cycle) | git_pool, struct git_pool_page | `inkwell::pool` | normal build; not the `GIT_DEBUG_POOL` variant |
+| libgit2 | `src/util/bitvec.h` | header | git_bitvec | `inkwell::bitvec` | header only |
 | libgit2 | `src/libgit2/commit_list` | 3 (cycle) | git_commit_list, git_commit_list_node | not yet | bitfields; needs `git_oid` |
 | libgit2 | `src/util/sortedcache` | 4 | git_sortedcache | not yet | needs refcount, rwlock and filestamp types first |
 | libgit2 | `src/libgit2/cache` | 3 (cycle) | git_cache, git_cached_obj | not yet | object cache; the table inside it is a `HashMap` |

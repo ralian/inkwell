@@ -71,10 +71,10 @@ uv run python -c "import pyre._native as n; print(n.VERSION)"
 
 ### Ported C structs
 
-`rust/git` (`pyre_git`) and `rust/libgit2` (`pyre_libgit2`) hold Rust ports
-of the C code. Collection types are aliases of standard-library containers;
-remaining types that still have to match a C layout are `#[repr(C)]` (see
-`plan/plan.md`). Their tests compile a probe against the real C headers
+`rust/inkwell` holds the types needed for the git and libgit2 conversions.
+The crates.io package is `inkwell-vcs`; the library is imported as `inkwell`.
+Collection types are aliases of standard-library containers; remaining types
+that still have to match a C layout are `#[repr(C)]` (see `plan/plan.md`). Their tests compile a probe against the real C headers
 and check those layouts, so they need the `git/` and `libgit2/` sources
 and a C compiler (`$CC` or `cc`).
 See [`rust/README.md`](rust/README.md) for what is ported and its current

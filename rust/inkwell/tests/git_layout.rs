@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
+use inkwell::{ewah::*, hash::*, mem_pool::*, tr2_tbuf::*};
 use layout_check::{Probe, layout};
-use pyre_git::{ewah::*, hash::*, mem_pool::*, tr2_tbuf::*};
 
 #[test]
 fn layouts_match_c() {
