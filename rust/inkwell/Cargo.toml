@@ -9,7 +9,9 @@ name = "inkwell"
 
 [dependencies]
 sha1 = "0.11"
+sha2 = "0.11"
 
 [dev-dependencies]
 layout_check = { path = "../layout-check" }
 sha1 = "0.11"
+sha2 = "0.11"
