@@ -9,6 +9,7 @@ use std::ops::{Index, IndexMut};
 
 use crate::ctype::is_space;
 
+use super::patience::do_patience_diff;
 use super::prepare::prepare_env;
 use super::utils::{blankline, bogosqrt};
 use super::{
@@ -366,11 +367,11 @@ fn classic_diff(env: &mut Env, need_min: bool) {
 ///
 /// # Panics
 ///
-/// Patience and histogram diff are not ported yet.
+/// Histogram diff is not ported yet.
 pub fn do_diff<'a>(data1: &'a [u8], data2: &'a [u8], params: &Params) -> Env<'a> {
     let mut env = prepare_env(data1, data2, params.flags);
     match diff_alg(params.flags) {
-        PATIENCE_DIFF => unimplemented!("patience diff"),
+        PATIENCE_DIFF => do_patience_diff(params, &mut env),
         HISTOGRAM_DIFF => unimplemented!("histogram diff"),
         _ => classic_diff(&mut env, params.flags & NEED_MINIMAL != 0),
     }

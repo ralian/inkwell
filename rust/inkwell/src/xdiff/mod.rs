@@ -2,11 +2,13 @@
 //! Libenzi, as changed by git).
 //!
 //! The submodules follow git's files: [`utils`] is `xutils.c`,
-//! [`prepare`] is `xprepare.c` and [`diffi`] is `xdiffi.c`. The types from
+//! [`prepare`] is `xprepare.c`, [`diffi`] is `xdiffi.c` and [`patience`]
+//! is `xpatience.c`. The types from
 //! `xtypes.h` are here. `plan/xdiff.md` lists the correspondence and what
 //! replaces git's allocation helpers.
 
 pub mod diffi;
+pub mod patience;
 pub mod prepare;
 pub mod utils;
 

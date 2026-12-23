@@ -12,6 +12,7 @@ by file, one submodule per C file:
 | `xtypes.h` | `xdiff` | `Record`, `File`, `Env` |
 | `xprepare.c`, `xprepare.h` | `xdiff::prepare` | splitting and classifying lines, trimming |
 | `xdiffi.c`, `xdiffi.h` | `xdiff::diffi` | Myers' diff, sliding changes, the edit script |
+| `xpatience.c` | `xdiff::patience` | patience diff |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -167,7 +168,7 @@ of `xdl_change_compact` taken, counted once with temporary prints.
 
 `xdl_diff` and `xdl_call_hunk_func` need `xdl_get_hunk` and
 `xdl_emit_diff` from `xemit.c`, so they come with that port. Until the
-patience and histogram ports land, `do_diff` panics on those algorithms.
+histogram port lands, `do_diff` panics on that algorithm.
 `change_compact` already does the histogram re-diff, which is a Myers diff.
 
 Kept from git:
@@ -192,3 +193,45 @@ Where Rust differs from git:
 - `ignore_regex` takes predicates, so callers choose the regex engine.
   Git compiles `-I` patterns with `REG_EXTENDED | REG_NEWLINE` and
   matches each line with its newline.
+
+## `xpatience`
+
+`rust/inkwell/tests/xdiff_patience.rs` compares the changed lines after
+`xdl_do_diff` with `XDF_PATIENCE_DIFF` on 4 000 file pairs, with whitespace
+flags and with zero to two anchors. Two thirds of the pairs have numbered
+lines that occur once in each file, moved about locally, dropped, added and
+repeated among pool lines, so that unique common lines exist. The rest come
+from `file_pair`. The anchors include prefixes of several lines (`u1`), an
+empty anchor, and one spanning a newline. With temporary prints, the test
+was seen to take every branch: anchors kept over a longer sequence,
+anchors that shorten it, the Myers fallback, and ranges with no common
+line.
+
+| Git | Rust |
+|---|---|
+| `xdl_do_patience_diff` | `patience::do_patience_diff`, called by `do_diff` |
+| `xpp->anchors`, `anchors_nr` | `Params::anchors` |
+| `struct hashmap`, `fill_hashmap`, `insert_record` | private `Unique`, `fill` |
+| `struct entry` (`line1`, `line2`, `previous`) | private `Entry`; `line2` is `Line2::{None, At, NonUnique}` |
+| `find_longest_common_sequence`, `binary_search` | private `longest_common_sequence`, with `partition_point` |
+| `walk_common_sequence`, `patience_diff`, `fall_back_to_classic_diff` | private functions of the same names |
+
+Kept from git:
+
+- An anchor is a prefix of the rest of the second file from the line,
+  not only of the line: git's `strncmp` on the record pointer reads past
+  the line's newline. So `u3\nu4` anchors a `u3` followed by `u4`, and an
+  empty anchor matches every line.
+- An anchor fixes its place in the sequence. Later lines cannot replace it
+  or anything before it, and it cuts the sequence back to end with it.
+- The fallback is a Myers diff with only the non-algorithm flags.
+
+Where Rust differs from git:
+
+- Git's open-addressing table at `(class * 2) % (2 * count1)` becomes a
+  `HashMap` from class to entry. The table never fills and only equal
+  classes match, and the entries keep the order in which their class
+  first occurs in the first file, which is the order git's `next` list
+  has. So the result is the same.
+- The sequence comes back as a `Vec` of `(line1, line2)` pairs instead of
+  a list relinked through `next`.
