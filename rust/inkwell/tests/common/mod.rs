@@ -1,5 +1,7 @@
 //! Deterministic test inputs shared by the C comparison tests.
 
+#![allow(dead_code)]
+
 use std::path::PathBuf;
 
 /// The git sources, checked out next to `rust/`.
