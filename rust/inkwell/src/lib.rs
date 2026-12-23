@@ -6,8 +6,8 @@
 //! and are checked against the C headers by `tests/git_layout.rs` and
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 //!
-//! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`read_cache`] and
-//! [`cache_tree`] is blocking with the `sync` feature (the default) and
+//! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`odb`], [`read_cache`],
+//! [`cache_tree`] and [`repository`] is blocking with the `sync` feature (the default) and
 //! async on tokio with `async` (and `default-features = false`). If both are
 //! on, `sync` wins.
 
@@ -33,6 +33,7 @@ pub mod oid;
 pub mod parse;
 pub mod pool;
 pub mod read_cache;
+pub mod repository;
 pub mod statinfo;
 pub mod string_list;
 pub mod tempfile;

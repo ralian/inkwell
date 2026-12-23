@@ -26,8 +26,9 @@ Like `lockfile`, it is written once with `maybe-async`; see
 ## What the caller supplies
 
 Git reaches the object database, the work tree and the configuration
-through `the_repository`. Those components are not ported, so they are
-traits:
+through `the_repository`. Here they are traits. `repository::Repository`
+implements all three for a repository on disk, within the limits in
+`plan/repository.md`:
 
 | Trait | Stands for |
 |---|---|

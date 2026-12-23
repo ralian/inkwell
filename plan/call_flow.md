@@ -52,15 +52,15 @@ cmd_add                                         [bin] builtin/add.c
 │  └─ add_file_to_index → add_to_index          read-cache.c                 ported
 │     ├─ lstat, fill_stat_cache_info            statinfo.c                   ported
 │     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    (skip unchanged files)
-│     ├─ index_path → index_fd → index_core     object-file.c
+│     ├─ index_path → index_fd → index_core     object-file.c                ported (without convert_to_git)
 │     │  └─ index_mem
 │     │     ├─ convert_to_git (crlf, filters)   convert.c, attr.c
-│     │     └─ odb_write_object_ext             odb.c
+│     │     └─ odb_write_object_ext             odb.c                        ported
 │     │        ├─ hash_object_file              object-file.c, hash.c        ported (sha1 / sha2 crates)
-│     │        ├─ odb_freshen_object            odb.c                        (already stored: touch mtime)
-│     │        └─ odb_source_loose_write_object odb/source-loose.c
+│     │        ├─ odb_freshen_object            odb.c                        ported (already stored: touch mtime)
+│     │        └─ odb_source_loose_write_object odb/source-loose.c           ported
 │     │           ├─ git_deflate                git-zlib.c                   ported
-│     │           └─ finalize_object_file       object-file.c                (rename tmp → objects/xx/…)
+│     │           └─ finalize_object_file       object-file.c                ported (rename tmp → objects/xx/…)
 │     └─ add_index_entry                        read-cache.c                 ported
 │        └─ add_index_entry_with_check          (D/F conflict check, sorted insert)
 ├─ odb_transaction_commit_and_finalize          odb/transaction.c
@@ -92,7 +92,7 @@ cmd_commit                                      [bin] builtin/commit.c
 ├─ repo_get_oid("HEAD")                         object-name.c → refs.c
 │  └─ refs_resolve_ref_unsafe                   refs.c → refs/files-backend.c, refs/packed-backend.c
 ├─ lookup_commit_or_die, repo_parse_commit      commit.c, object.c
-│  └─ odb_read_object                           odb.c → odb/source-loose.c or packfile.c
+│  └─ odb_read_object                           odb.c → odb/source-loose.c or packfile.c  ported
 │     ├─ git_inflate                            git-zlib.c                   ported
 │     └─ patch_delta  (packed, deltified)       patch-delta.c                ported
 ├─ prepare_index                                [bin]
@@ -308,16 +308,16 @@ cmd_cat_file → cat_one_file                     [bin] builtin/cat-file.c
          ├─ packed first                        odb/source-packed.c
          │  ├─ find_pack_entry
          │  │  ├─ midx_fill_entry               midx.c                       (multi-pack-index)
-         │  │  └─ find_pack_entry_one → bsearch_pack   packfile.c            (.idx fan-out + binary search)
-         │  └─ packed_object_info → unpack_entry       packfile.c
+         │  │  └─ find_pack_entry_one → bsearch_pack   packfile.c            ported (.idx fan-out + binary search)
+         │  └─ packed_object_info → unpack_entry       packfile.c            ported
          │     ├─ use_pack  (mmap window)       packfile.c                   map ported (memmap2)
-         │     ├─ unpack_object_header_buffer   packfile.c                   (type + varint size)
-         │     ├─ get_delta_base  (OFS / REF)   packfile.c                   varint ported
+         │     ├─ unpack_object_header_buffer   packfile.c                   ported (type + varint size)
+         │     ├─ get_delta_base  (OFS / REF)   packfile.c                   ported
          │     ├─ get_delta_base_cache_entry    packfile.c                   (hit: skip the base chain)
          │     ├─ unpack_compressed_entry → git_inflate   git-zlib.c         ported
          │     ├─ patch_delta  (per link in the chain)    patch-delta.c      ported
          │     └─ add_delta_base_cache
-         └─ then loose                          odb/source-loose.c
+         └─ then loose                          odb/source-loose.c           ported
             └─ read_object_info_from_path
                ├─ map_fd (objects/xx/…)         object-file.c
                ├─ unpack_loose_header → git_inflate      git-zlib.c          ported
@@ -556,7 +556,8 @@ the `cat-file` read path, `ident`, `date`.
 - **The index is the shared core.** `read-cache`, `cache-tree`, `lockfile`,
   and `csum-file` sit under all four commands. They and `odb`
   (`odb_read_object`, `odb_write_object_ext`) are the first slice worth
-  finishing end to end.
+  finishing end to end. `inkwell::repository` joins them;
+  `plan/repository.md` lists what each still lacks.
 - **The ported leaves are the hot paths.** `git-zlib`, `patch-delta`, the
   hash crates, `wildmatch`, `ewah`, and `xdiff` are where the commands
   above spend their bytes: every object read inflates and may apply a

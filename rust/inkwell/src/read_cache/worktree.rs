@@ -171,7 +171,7 @@ impl LeadingDirs {
 }
 
 /// The path of an entry in the file system.
-fn worktree_path(root: &Path, name: &[u8]) -> PathBuf {
+pub(crate) fn worktree_path(root: &Path, name: &[u8]) -> PathBuf {
     #[cfg(unix)]
     let name = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(name);
     #[cfg(not(unix))]
@@ -221,12 +221,15 @@ async fn link_matches(repo: &impl IndexRepository, entry: &CacheEntry) -> io::Re
     Ok(object.is_some_and(|(_, data)| data == target))
 }
 
-/// `ce_compare_gitlink`: a submodule without a repository matches.
+/// `ce_compare_gitlink`: a submodule without a repository or a commit
+/// matches. One that `repo` does not support does not, so that it is not
+/// taken for unchanged.
 #[maybe_async::maybe_async]
 async fn gitlink_matches(repo: &impl IndexRepository, entry: &CacheEntry) -> bool {
     match repo.resolve_gitlink(&entry.name).await {
         Ok(Some(head)) => head == entry.oid,
-        _ => true,
+        Ok(None) => true,
+        Err(e) => e.kind() != io::ErrorKind::Unsupported,
     }
 }
 

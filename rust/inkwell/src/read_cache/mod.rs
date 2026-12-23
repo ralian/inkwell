@@ -33,6 +33,7 @@ use crate::statinfo::{
 use crate::verify_path::{PathProtection, verify_path};
 
 pub use disk::{ReadOptions, WriteOptions};
+pub(crate) use worktree::worktree_path;
 pub use worktree::{
     AddFileOptions, AddOutcome, IssueKind, MatchOptions, RefreshIssue, RefreshOptions,
 };
@@ -158,6 +159,9 @@ pub trait IndexRepository: ObjectStore {
 
     /// `repo_resolve_gitlink_ref(path, "HEAD")`: the commit checked out in
     /// the submodule at `path`, or `None` if there is no repository.
+    ///
+    /// An error counts as unchanged, as in git, except
+    /// [`io::ErrorKind::Unsupported`], which counts as changed.
     async fn resolve_gitlink(&self, path: &[u8]) -> io::Result<Option<ObjectId>>;
 }
 
