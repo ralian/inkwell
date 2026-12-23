@@ -115,7 +115,10 @@ impl TempFile {
     ///
     /// If the file is still open.
     pub async fn reopen(&mut self) -> io::Result<&mut File> {
-        assert!(self.file.is_none(), "reopen called for an open temporary file");
+        assert!(
+            self.file.is_none(),
+            "reopen called for an open temporary file"
+        );
         let file = fs::open_truncate(&self.path).await?;
         Ok(self.file.insert(file))
     }
@@ -249,7 +252,10 @@ pub(crate) mod fs {
 
     /// `open(O_WRONLY | O_TRUNC)`.
     pub fn open_truncate(path: &Path) -> io::Result<File> {
-        std::fs::OpenOptions::new().write(true).truncate(true).open(path)
+        std::fs::OpenOptions::new()
+            .write(true)
+            .truncate(true)
+            .open(path)
     }
 
     pub fn close(file: File) -> io::Result<()> {

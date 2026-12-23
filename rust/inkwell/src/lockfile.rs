@@ -400,7 +400,8 @@ async fn lock_once(path: &Path, options: &LockOptions) -> io::Result<LockFile> {
         resolve_symlink(path.to_owned()).await
     };
     let target = std::path::absolute(&base)?;
-    let tempfile = TempFile::create(&with_suffix(&target, ""), options.mode, options.shared).await?;
+    let tempfile =
+        TempFile::create(&with_suffix(&target, ""), options.mode, options.shared).await?;
     let pid_file = if options.pid_file {
         create_pid_file(&with_suffix(&target, LOCK_PID_INFIX), options.mode).await
     } else {
@@ -438,7 +439,9 @@ async fn create_pid_file(path: &Path, mode: u32) -> Option<TempFile> {
         .await
         .ok()?;
     let content = format!("pid {}\n", std::process::id());
-    fs::write_all(pid_file.file()?, content.as_bytes()).await.ok()?;
+    fs::write_all(pid_file.file()?, content.as_bytes())
+        .await
+        .ok()?;
     pid_file.close().await.ok()?;
     Some(pid_file)
 }

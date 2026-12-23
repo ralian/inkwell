@@ -100,14 +100,26 @@ impl Probe {
         align: usize,
         fields: Vec<(String, usize)>,
     ) -> &mut Self {
-        self.types.push(TypeCheck { c_type: c_type.to_owned(), rust_type, size, align, fields });
+        self.types.push(TypeCheck {
+            c_type: c_type.to_owned(),
+            rust_type,
+            size,
+            align,
+            fields,
+        });
         self
     }
 
     /// Check a bitfield: `rust_bytes` is the Rust value, zero-initialised,
     /// with only this field set to `value`; it must equal the bytes of a
     /// zeroed C value after `x.c_field = value`.
-    pub fn bitfield(&mut self, c_type: &str, c_field: &str, value: u64, rust_bytes: Vec<u8>) -> &mut Self {
+    pub fn bitfield(
+        &mut self,
+        c_type: &str,
+        c_field: &str,
+        value: u64,
+        rust_bytes: Vec<u8>,
+    ) -> &mut Self {
         self.bitfields.push(BitfieldCheck {
             c_type: c_type.to_owned(),
             c_field: c_field.to_owned(),
@@ -119,7 +131,10 @@ impl Probe {
 
     /// Check that a C integer constant expression equals `rust_value`.
     pub fn constant(&mut self, c_expr: &str, rust_value: impl Into<i128>) -> &mut Self {
-        self.constants.push(ConstantCheck { c_expr: c_expr.to_owned(), rust_value: rust_value.into() });
+        self.constants.push(ConstantCheck {
+            c_expr: c_expr.to_owned(),
+            rust_value: rust_value.into(),
+        });
         self
     }
 
@@ -140,7 +155,11 @@ impl Probe {
         s.push_str("int main(void) {\n");
         for (i, t) in self.types.iter().enumerate() {
             let ty = &t.c_type;
-            writeln!(s, "\tprintf(\"T {i} %zu %zu\\n\", sizeof({ty}), _Alignof({ty}));").unwrap();
+            writeln!(
+                s,
+                "\tprintf(\"T {i} %zu %zu\\n\", sizeof({ty}), _Alignof({ty}));"
+            )
+            .unwrap();
             for (j, (f, _)) in t.fields.iter().enumerate() {
                 writeln!(s, "\tprintf(\"F {i} {j} %zu\\n\", offsetof({ty}, {f}));").unwrap();
             }
@@ -198,10 +217,16 @@ impl Probe {
                     let t = &self.types[num(1)];
                     let (size, align) = (num(2), num(3));
                     if size != t.size {
-                        errors.push(format!("{} / {}: size C {size}, Rust {}", t.c_type, t.rust_type, t.size));
+                        errors.push(format!(
+                            "{} / {}: size C {size}, Rust {}",
+                            t.c_type, t.rust_type, t.size
+                        ));
                     }
                     if align != t.align {
-                        errors.push(format!("{} / {}: align C {align}, Rust {}", t.c_type, t.rust_type, t.align));
+                        errors.push(format!(
+                            "{} / {}: align C {align}, Rust {}",
+                            t.c_type, t.rust_type, t.align
+                        ));
                     }
                 }
                 "F" => {
@@ -209,12 +234,18 @@ impl Probe {
                     let (f, rust_off) = &t.fields[num(2)];
                     let off = num(3);
                     if off != *rust_off {
-                        errors.push(format!("{}.{f} / {}: offset C {off}, Rust {rust_off}", t.c_type, t.rust_type));
+                        errors.push(format!(
+                            "{}.{f} / {}: offset C {off}, Rust {rust_off}",
+                            t.c_type, t.rust_type
+                        ));
                     }
                 }
                 "B" => {
                     let b = &self.bitfields[num(1)];
-                    let c_bytes: Vec<u8> = w[2..].iter().map(|x| u8::from_str_radix(x, 16).unwrap()).collect();
+                    let c_bytes: Vec<u8> = w[2..]
+                        .iter()
+                        .map(|x| u8::from_str_radix(x, 16).unwrap())
+                        .collect();
                     if c_bytes != b.rust_bytes {
                         errors.push(format!(
                             "{}.{} = {}: C bytes {:02x?}, Rust bytes {:02x?}",
@@ -236,7 +267,12 @@ impl Probe {
             + self.types.iter().map(|t| t.fields.len()).sum::<usize>()
             + self.bitfields.len()
             + self.constants.len();
-        assert!(errors.is_empty(), "{} layout mismatches:\n  {}", errors.len(), errors.join("\n  "));
+        assert!(
+            errors.is_empty(),
+            "{} layout mismatches:\n  {}",
+            errors.len(),
+            errors.join("\n  ")
+        );
         eprintln!(
             "{}: {} types, {checked} checks, all match the C layout",
             self.name,

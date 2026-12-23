@@ -229,6 +229,8 @@ pub fn uint(value: &[u8]) -> Result<u32, Error> {
 ///
 /// * `value`: the text, for example a config value.
 pub fn ulong(value: &[u8]) -> Result<c_ulong, Error> {
+    // `c_ulong` is `u64` here but `u32` on Windows, where the conversion is real.
+    #[allow(clippy::useless_conversion)]
     unsigned(value, c_ulong::MAX.into()).map(|v| v as c_ulong)
 }
 

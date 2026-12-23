@@ -83,7 +83,7 @@ fn matches_git() {
         IGNORE_WHITESPACE_CHANGE | NEED_MINIMAL,
         IGNORE_CR_AT_EOL | HISTOGRAM_DIFF,
     ];
-    let mut rng = Rng::new(0x5eed_0f_1e5);
+    let mut rng = Rng::new(0x5_eed0_f1e5);
     let mut cases = Vec::new();
     for i in 0..3000 {
         let (a, b) = file_pair(&mut rng, if i % 10 == 0 { 400 } else { 40 });
