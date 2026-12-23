@@ -52,7 +52,7 @@ index.write_locked(&repo, lock, &WriteOptions::default()).await?;
 | `odb` writes | shared permissions, compression and `fsync` settings, compatibility IDs, transactions, streaming | `plan/odb.md` |
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
 | `attr`, `convert` | line endings, filters with Git LFS, `ident`, encodings | `plan/convert.md` |
-| `Repository` | a ref store; being generic over its stores instead of naming `FileStore` | `plan/refs.md`, `plan/odb.md` |
+| `Repository` | a `RefStore`, and checking that new values exist; being generic over its stores instead of naming `FileStore` | `plan/refs.md`, `plan/odb.md` |
 
 What to do next is decided by the workflows; see "What works today" in
 `plan/call_flow.md`. Of the gaps above, SHA1DC and signal cleanup are the ones

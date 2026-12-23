@@ -29,22 +29,21 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-No command works from end to end, because names, refs and pathspecs are not
-ported. What works is the part of each command between them:
+No command works from end to end, because names and pathspecs are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
 | `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
-| `git commit` | reading and refreshing the index, writing its trees (Rust); storing a commit the caller has formatted | formatting the commit, `ident`, refs and reflogs, hooks, the summary |
-| `git switch` | reading, refreshing and writing the index, reading the objects | names, `tree-walk`, `unpack-trees`, writing files (`entry`), refs |
-| `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, refs, checkout |
+| `git commit` | reading and refreshing the index, writing its trees, moving the branch with its reflog (Rust); storing a commit the caller has formatted | formatting the commit, `ident`, hooks, the summary |
+| `git switch` | reading, refreshing and writing the index, reading the objects | names, `tree-walk`, `unpack-trees`, writing files (`entry`) |
+| `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by full ID, loose or packed | other names, printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
 | `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
 | `git ls-tree` | the tree's raw contents by ID | names, a public `tree-walk`, pathspecs, printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
-| `git show-ref` | nothing: checking that an object exists is all there is | `refs` and its backends |
-| `git update-ref` | nothing: lock files are all there is | `refs` and its backends, reflogs |
+| `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist (Rust) | matching patterns, peeling tags that are not packed, printing |
+| `git update-ref` | everything but names other than full IDs: updates, deletions, old values, reflogs (Rust) | checking that the new object exists, `prepare`, hooks |
 
 Rows marked (Rust) have no Python binding yet. The rest also work in Python
 through `inkwell.odb.FileObjectStore`.
@@ -56,15 +55,17 @@ So these workflows are possible, with git or the caller supplying the names:
    read back the same after `git gc`.
 2. **Stage files and write a tree.** `repository::Repository` does this
    without git (`tests/repository.rs`).
-3. **Commit, except for the ref.** Steps 2 and 1, with a commit that the
-   caller formats. `git update-ref` then moves the branch.
+3. **Commit.** Steps 2 and 1, with a commit that the caller formats. Then
+   `refs::FileRefStore` moves the branch that `HEAD` points to, if it is still
+   at the parent commit. The pieces are tested one by one, not together:
+   `Repository` does not have a ref store yet.
 
 What unblocks the most, in order:
 
-- **`refs`** (a trait, then the files and packed backends; `plan/refs.md`)
-  finishes `commit` and gives
-  `show-ref` and `update-ref`. With names from `object-name` it opens every
-  command that takes a revision.
+- **`Repository` with a ref store** joins what is there, checks new values, and
+  gives `commit` one place to happen.
+- **`object-name`** turns branch names and abbreviated IDs into objects, for
+  every command that takes a revision.
 - **`tree-walk`, `tree` and `commit`** parse and format objects. They finish
   `ls-tree` and `cat-file`, and `unpack-trees` needs them.
 - **`attr` and `convert`** (line endings, then filters; `plan/convert.md`) make
@@ -139,7 +140,7 @@ current branch to it.
 ```text
 cmd_commit                                      [bin] builtin/commit.c
 ├─ repo_get_oid("HEAD")                         object-name.c → refs.c
-│  └─ refs_resolve_ref_unsafe                   refs.c → refs/files-backend.c, refs/packed-backend.c
+│  └─ refs_resolve_ref_unsafe                   refs.c → refs/files-backend.c, refs/packed-backend.c  ported
 ├─ lookup_commit_or_die, repo_parse_commit      commit.c, object.c
 │  └─ odb_read_object                           odb.c → odb/source-loose.c or packfile.c  ported
 │     ├─ git_inflate                            git-zlib.c                   ported
@@ -167,16 +168,16 @@ cmd_commit                                      [bin] builtin/commit.c
 │  ├─ verify_utf8                               utf8.c
 │  └─ odb_write_object_ext(OBJ_COMMIT)          odb.c                        ported (as in git add)
 ├─ update_head_with_reflog                      sequencer.c
-│  ├─ ref_transaction_begin                     refs.c
-│  ├─ ref_transaction_update("HEAD", new, old)
-│  └─ ref_transaction_commit                    refs.c
-│     ├─ files_transaction_prepare              refs/files-backend.c
-│     │  ├─ split_head_update / split_symref_update  (HEAD → refs/heads/<branch>)
-│     │  └─ lock_ref_for_update → lock_raw_ref  lockfile.c                   partly (lock file only)
-│     │     └─ write_ref_to_lockfile
-│     └─ files_transaction_finish
-│        ├─ files_log_ref_write → log_ref_write_fd    (logs/HEAD, logs/refs/heads/<b>)
-│        └─ commit_ref → commit_lock_file       lockfile.c                   partly (lock file only)
+│  ├─ ref_transaction_begin                     refs.c                       ported
+│  ├─ ref_transaction_update("HEAD", new, old)                               ported
+│  └─ ref_transaction_commit                    refs.c                       ported
+│     ├─ files_transaction_prepare              refs/files-backend.c         ported
+│     │  ├─ split_head_update / split_symref_update  (HEAD → refs/heads/<branch>)  ported
+│     │  └─ lock_ref_for_update → lock_raw_ref  lockfile.c                   ported
+│     │     └─ write_ref_to_lockfile                                         ported
+│     └─ files_transaction_finish                                            ported
+│        ├─ files_log_ref_write → log_ref_write_fd    (logs/HEAD, logs/refs/heads/<b>)  ported
+│        └─ commit_ref → commit_lock_file       lockfile.c                   ported
 ├─ unlink(MERGE_HEAD, MERGE_MSG, SQUASH_MSG, …) path.c
 ├─ repo_rerere                                  rerere.c
 ├─ run_auto_maintenance                         run-command.c                (spawns git maintenance)
@@ -203,7 +204,7 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
 │  ├─ lookup_commit_reference_gently            commit.c
 │  └─ repo_parse_tree_indirect                  tree.c → odb.c               (as in git commit)
 └─ checkout_branch → switch_branches            [bin]
-   ├─ refs_resolve_refdup("HEAD")               refs.c
+   ├─ refs_resolve_refdup("HEAD")               refs.c                       ported
    ├─ merge_working_tree                        [bin]
    │  ├─ repo_hold_locked_index                 lockfile.c                   ported
    │  ├─ repo_read_index_preload                (as in git add)              partly
@@ -231,7 +232,7 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
    ├─ orphaned_commit_warning  (detached only)  revision.c
    ├─ update_refs_for_switch                    [bin]
    │  ├─ create_branch  (-c only)               branch.c → refs.c
-   │  ├─ refs_update_symref("HEAD", refs/heads/<b>)  refs.c → refs/files-backend.c
+   │  ├─ refs_update_symref("HEAD", refs/heads/<b>)  refs.c → refs/files-backend.c  ported
    │  │                                         (HEAD.lock, logs/HEAD)
    │  └─ remove_branch_state                    branch.c → path.c
    ├─ report_tracking                           remote.c                     ("Your branch is up to date …")
@@ -302,10 +303,10 @@ cmd_clone                                       [bin] builtin/clone.c
 │  │  └─ ref_transaction_create (per ref) → ref_transaction_commit
 │  │     └─ packed refs, initial transaction    refs/files-backend.c → refs/packed-backend.c
 │  ├─ write_followtags                          refs.c
-│  └─ refs_update_symref(refs/remotes/origin/HEAD)
+│  └─ refs_update_symref(refs/remotes/origin/HEAD)                           ported
 ├─ update_head                                  [bin]
-│  ├─ refs_update_symref("HEAD", refs/heads/<b>)
-│  ├─ refs_update_ref(refs/heads/<b>)
+│  ├─ refs_update_symref("HEAD", refs/heads/<b>)                             ported
+│  ├─ refs_update_ref(refs/heads/<b>)                                        ported
 │  └─ install_branch_config                     branch.c → config.c
 ├─ transport_disconnect                         transport.c
 └─ checkout                                     [bin]
@@ -522,29 +523,29 @@ List refs with their object IDs. This is the ref read path, as
 
 ```text
 cmd_show_ref → cmd_show_ref__patterns           [bin] builtin/show-ref.c
-├─ refs_head_ref  (--head)                      refs.c
-│  └─ refs_resolve_ref_unsafe("HEAD")           refs.c
-│     └─ refs_read_raw_ref → files_read_raw_ref refs/files-backend.c
-│        ├─ read .git/HEAD                      ("ref: refs/heads/…" → follow, up to 5 levels)
-│        └─ fall back to packed refs → packed_read_raw_ref   refs/packed-backend.c
-├─ refs_for_each_ref  (or _ext with a prefix for --branches, --tags)   refs.c
-│  └─ refs_ref_iterator_begin → files_ref_iterator_begin   refs/files-backend.c
-│     ├─ loose: cache_ref_iterator_begin(get_loose_ref_cache)  refs/ref-cache.c
-│     │  └─ loose_fill_ref_dir  (readdir refs/…, lazily per directory)
-│     │     └─ loose_fill_ref_dir_regular_file → read oid or symref
-│     ├─ packed: packed_ref_iterator_begin      refs/packed-backend.c
-│     │  └─ get_snapshot → create_snapshot
-│     │     ├─ load_contents  (mmap packed-refs) refs/packed-backend.c       map ported (memmap2)
-│     │     ├─ sort_snapshot  (if not "sorted" in the header)
-│     │     └─ find_reference_location  (binary search to the prefix)
-│     └─ overlay_ref_iterator_begin  (loose wins over packed)   refs/iterator.c
+├─ refs_head_ref  (--head)                      refs.c                       ported
+│  └─ refs_resolve_ref_unsafe("HEAD")           refs.c                       ported
+│     └─ refs_read_raw_ref → files_read_raw_ref refs/files-backend.c         ported
+│        ├─ read .git/HEAD                      ("ref: refs/heads/…" → follow, up to 5 levels)  ported
+│        └─ fall back to packed refs → packed_read_raw_ref   refs/packed-backend.c  ported
+├─ refs_for_each_ref  (or _ext with a prefix for --branches, --tags)   refs.c  ported
+│  └─ refs_ref_iterator_begin → files_ref_iterator_begin   refs/files-backend.c  ported
+│     ├─ loose: cache_ref_iterator_begin(get_loose_ref_cache)  refs/ref-cache.c  ported
+│     │  └─ loose_fill_ref_dir  (readdir refs/…, lazily per directory)       ported
+│     │     └─ loose_fill_ref_dir_regular_file → read oid or symref          ported
+│     ├─ packed: packed_ref_iterator_begin      refs/packed-backend.c        ported
+│     │  └─ get_snapshot → create_snapshot                                   ported
+│     │     ├─ load_contents  (mmap packed-refs) refs/packed-backend.c       ported (read into memory)
+│     │     ├─ sort_snapshot  (if not "sorted" in the header)                ported
+│     │     └─ find_reference_location  (binary search to the prefix)        ported
+│     └─ overlay_ref_iterator_begin  (loose wins over packed)   refs/iterator.c  ported
 │  └─ do_for_each_ref_iterator → show_ref  (per ref)            refs.c, [bin]
 │     ├─ pattern match on the refname tail      [bin]
 │     └─ show_one
 │        ├─ odb_has_object  (skip refs to missing objects)    odb.c          ported
 │        ├─ repo_find_unique_abbrev  (--abbrev) object-name.c
 │        └─ --dereference: reference_get_peeled_oid           refs.c
-│           ├─ peeled value from packed-refs, if recorded     refs/packed-backend.c
+│           ├─ peeled value from packed-refs, if recorded     refs/packed-backend.c  ported
 │           └─ else peel_object → parse_object, deref_tag     object.c, tag.c  (cat-file read path)
 ```
 
@@ -567,29 +568,29 @@ the ref write path; `git commit` reaches the same transaction through
 ```text
 cmd_update_ref                                  [bin] builtin/update-ref.c
 ├─ repo_get_oid_with_flags(new), (old)          object-name.c                (as in git cat-file)
-├─ -d → refs_delete_ref                         refs.c                       (transaction with a delete update)
-├─ --stdin → update_refs_stdin                  [bin]
+├─ -d → refs_delete_ref                         refs.c                       ported (transaction with a delete update)
+├─ --stdin → update_refs_stdin                  [bin]                        partly (one call per transaction)
 │  └─ parse_cmd_update / _create / _delete / _verify / _symref-* (per line)
 │     └─ ref_transaction_update                 (one transaction for all lines; start/prepare/commit verbs)
-└─ refs_update_ref                              refs.c
-   ├─ ref_store_transaction_begin               refs.c
-   ├─ ref_transaction_update                    refs.c
-   │  ├─ check_refname_format / refname_is_safe refs.c
+└─ refs_update_ref                              refs.c                       ported
+   ├─ ref_store_transaction_begin               refs.c                       ported
+   ├─ ref_transaction_update                    refs.c                       ported
+   │  ├─ check_refname_format / refname_is_safe refs.c                       ported
    │  ├─ parse_object(new)  (must exist)        object.c → odb.c             (cat-file read path)
    │  │  └─ refuse a non-commit under refs/heads/
    │  ├─ OBJ_TAG → peel_object                  object.c, tag.c              (store the peeled oid)
-   │  └─ ref_transaction_add_update
-   └─ ref_transaction_commit                    refs.c
-      ├─ ref_transaction_prepare → files_transaction_prepare   refs/files-backend.c
-      │  ├─ split_head_update / split_symref_update   (when <ref> is HEAD or a symref)
-      │  └─ lock_ref_for_update
-      │     ├─ lock_raw_ref  (<ref>.lock)       lockfile.c, tempfile.c       partly (lock file only)
-      │     ├─ read current value, check <old>  files_read_raw_ref → packed fallback
-      │     └─ write_ref_to_lockfile  (hex oid + "\n")
-      └─ files_transaction_finish
-         ├─ files_log_ref_write → log_ref_write_fd    (logs/<ref>, committer ident)   ident.c, date.c
-         ├─ commit_ref → commit_lock_file       lockfile.c                   partly (lock file only)
-         └─ deletes: packed-refs transaction    refs/packed-backend.c        (rewrite packed-refs without the ref)
+   │  └─ ref_transaction_add_update                                          ported
+   └─ ref_transaction_commit                    refs.c                       ported
+      ├─ ref_transaction_prepare → files_transaction_prepare   refs/files-backend.c  ported
+      │  ├─ split_head_update / split_symref_update   (when <ref> is HEAD or a symref)  ported
+      │  └─ lock_ref_for_update                                              ported
+      │     ├─ lock_raw_ref  (<ref>.lock)       lockfile.c, tempfile.c       ported
+      │     ├─ read current value, check <old>  files_read_raw_ref → packed fallback  ported
+      │     └─ write_ref_to_lockfile  (hex oid + "\n")                       ported
+      └─ files_transaction_finish                                            ported
+         ├─ files_log_ref_write → log_ref_write_fd    (logs/<ref>, committer ident)   ident.c, date.c  ported
+         ├─ commit_ref → commit_lock_file       lockfile.c                   ported
+         └─ deletes: packed-refs transaction    refs/packed-backend.c        ported (rewrite packed-refs without the ref)
 ```
 
 `--no-deref` writes the symref itself instead of the ref it points to.
@@ -606,7 +607,7 @@ the `cat-file` read path, `ident`, `date`.
   and `csum-file` sit under all four porcelain commands. They and `odb`
   (`odb_read_object`, `odb_write_object_ext`) were the first slice to
   finish. `inkwell::repository` joins them, and `plan/repository.md` lists
-  what each still lacks. The ref store is the next shared core.
+  what each still lacks. The ref store, `inkwell::refs`, is not joined yet.
 - **The ported leaves are the hot paths.** `git-zlib`, `patch-delta`, the
   hash crates, `wildmatch`, `ewah`, and `xdiff` are where the commands
   above spend their bytes: every object read inflates and may apply a
@@ -646,7 +647,7 @@ These hold across the port. Differences in one component are on its page.
 | Git | Here | Why |
 |---|---|---|
 | `die()`, `BUG()`, `error()` and `warning()` on stderr | errors are returned, and nothing is printed | a library must not end or write to its caller's process |
-| `the_repository` and other globals, the environment | traits (`ObjectStore`, `IndexRepository`, `LockRepository`) and settings passed in | several repositories in one process, and components can be ported and tested one at a time |
+| `the_repository` and other globals, the environment | traits (`ObjectStore`, `RefStore`, `IndexRepository`, `LockRepository`) and settings passed in | several repositories in one process, and components can be ported and tested one at a time |
 | Unported C called through FFI, as `plan/plan.md` first proposed | left out, or `Unsupported` where leaving it out would give a wrong result | no C is linked; the C code is only used by tests |
 | `atexit` and signal handlers, `free` functions | ownership and `Drop` | cleanup follows scope; signals are still open (`plan/lockfile.md`) |
 | Blocking I/O and threads | one source for blocking and `async` builds (`maybe-async`) | servers and Python callers |
@@ -655,8 +656,8 @@ These hold across the port. Differences in one component are on its page.
 
 Decided for the next components:
 
-- **Refs get a trait**, as objects have `ObjectStore`. The files and packed
-  backends are its first implementation. See `plan/refs.md`.
+- **Refs have a trait**, `RefStore`, as objects have `ObjectStore`.
+  `FileRefStore` is its first implementation. See `plan/refs.md`.
 - **Stores written in Python stay possible.** Rust cannot call one yet, and
   whether to build it is not decided. New interfaces must not rule it out; see
   "Stores written in Python" in `plan/odb.md`.

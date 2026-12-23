@@ -9,7 +9,8 @@
 //! left behind where git would have removed it; `plan/lockfile.md` lists
 //! the cases.
 //!
-//! Only what [`crate::lockfile`] and [`crate::odb`] need is ported:
+//! Only what [`crate::lockfile`], [`crate::odb`] and [`crate::refs`] need is
+//! ported:
 //! `create_tempfile_mode`, `register_tempfile`, `close_tempfile_gently`,
 //! `reopen_tempfile`, `rename_tempfile` and `delete_tempfile`, and
 //! [`TempFile::create_unique`] for the `mks_tempfile_*` family (random
@@ -234,7 +235,7 @@ impl Drop for TempFile {
 /// `adjust_shared_perm` for a regular file. The directory case belongs to
 /// `path.c` and is not ported here.
 #[maybe_async::maybe_async]
-async fn adjust_shared_perm(path: &Path, shared: SharedRepository) -> io::Result<()> {
+pub(crate) async fn adjust_shared_perm(path: &Path, shared: SharedRepository) -> io::Result<()> {
     if shared == SharedRepository::Umask {
         return Ok(());
     }
@@ -335,6 +336,18 @@ pub(crate) mod fs {
 
     pub fn create_dir(path: &Path) -> io::Result<()> {
         std::fs::create_dir(path)
+    }
+
+    pub fn remove_dir(path: &Path) -> io::Result<()> {
+        std::fs::remove_dir(path)
+    }
+
+    /// `open(O_WRONLY | O_APPEND)`, with `O_CREAT` if `create`.
+    pub fn open_append(path: &Path, create: bool) -> io::Result<File> {
+        std::fs::OpenOptions::new()
+            .append(true)
+            .create(create)
+            .open(path)
     }
 
     pub fn canonicalize(path: &Path) -> io::Result<PathBuf> {
@@ -444,6 +457,19 @@ pub(crate) mod fs {
 
     pub async fn create_dir(path: &Path) -> io::Result<()> {
         tokio::fs::create_dir(path).await
+    }
+
+    pub async fn remove_dir(path: &Path) -> io::Result<()> {
+        tokio::fs::remove_dir(path).await
+    }
+
+    /// `open(O_WRONLY | O_APPEND)`, with `O_CREAT` if `create`.
+    pub async fn open_append(path: &Path, create: bool) -> io::Result<File> {
+        tokio::fs::OpenOptions::new()
+            .append(true)
+            .create(create)
+            .open(path)
+            .await
     }
 
     pub async fn canonicalize(path: &Path) -> io::Result<PathBuf> {

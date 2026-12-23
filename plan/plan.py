@@ -326,6 +326,13 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     ),
     (
         "Git",
+        ("refs", "refs/files-backend", "refs/packed-backend"),
+        "`refs`",
+        "linked work trees, packing refs, renaming, short names, hooks",
+        "refs.md",
+    ),
+    (
+        "Git",
         ("object-file",),
         "`odb`, `repository`",
         "`convert`, `fsck` checks, streaming, transactions",

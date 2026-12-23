@@ -74,7 +74,7 @@ tokio's buffered writes, then closes the descriptor.
 | `rename_tempfile` | `TempFile::rename(self, to)` |
 | `delete_tempfile` | dropping the `TempFile`, or `TempFile::delete(self)` |
 | `core.sharedRepository` value, `calc_shared_perm` | `tempfile::SharedRepository`, `SharedRepository::calc_perm` |
-| `adjust_shared_perm` on a file | inside `TempFile::create` |
+| `adjust_shared_perm` on a file | inside `TempFile::create`; also used for reflogs |
 
 `commit`, `commit_to` and `rollback` take the lock by value, so a lock
 cannot be used after it is released. Git's `BUG()` for that case cannot

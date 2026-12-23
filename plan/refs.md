@@ -1,64 +1,100 @@
-# Refs: a trait first
+# Git `refs`, `refs/files-backend`, `refs/packed-backend`
 
-Status: **decided, not ported.** Refs get a trait, as objects have
-`odb::ObjectStore`. The files and packed backends are its first
-implementation. Code that needs refs takes the trait, never the files
-backend. The interface below is a proposal, to be settled during the port.
+`rust/inkwell` ports reading and changing refs in `inkwell::refs`. Code that
+needs refs takes the trait `RefStore`, as it takes `odb::ObjectStore` for
+objects, never a particular store. `FileRefStore` implements it for the files
+in a git directory: loose refs, `packed-refs` and reflogs. Like `odb`, it is
+written once with `maybe-async`.
 
-## Why
+```rust
+let refs = FileRefStore::open(git_dir, HashAlgo::Sha1, FileRefOptions::default()).await?;
+let log = RefLog {
+    committer: b"A <a@example.com> 1700000000 +0000".to_vec(),
+    message: b"commit: subject".to_vec(),
+    create: false,
+};
+let update = RefUpdate::new("HEAD", Change::Set(RefValue::Id(new)), Some(log))
+    .expecting(Expected::Value(RefValue::Id(old)));
+refs.update_refs(&[update]).await?;
+```
+
+`Repository` does not use it yet, and Python has no binding.
+
+## Why a trait
 
 - Git and libgit2 already have this boundary: `struct ref_storage_be`
   (`git/refs/refs-internal.h`) and `git_refdb_backend`
   (`libgit2/include/git2/sys/refdb_backend.h`).
-- Git has a second backend, `reftable`, which can then be added without
-  changing callers.
+- Git's second backend, `reftable`, can be added without changing callers.
 - It leaves room for stores written in Python; see "Stores written in
   Python" in `plan/odb.md`.
 
-## Proposed interface
+## API
 
-```rust
-pub trait RefStore {
-    /// One ref, without following it: an object ID or a symbolic target.
-    async fn read_ref(&self, name: &[u8]) -> Result<Option<RefValue>, RefError>;
+| Git | Rust |
+|---|---|
+| `struct ref_storage_be` | `RefStore` |
+| `files_ref_store_init` | `FileRefStore::open` |
+| `core.logAllRefUpdates`, `core.sharedRepository`, `core.filesRefLockTimeout`, `core.packedRefsTimeout` | `FileRefOptions` |
+| `refs_read_raw_ref`, `refs_read_symbolic_ref` | `RefStore::read_ref` |
+| `refs_resolve_ref_unsafe` | `resolve_ref`, for any store |
+| `refs_for_each_ref`, iterators | `RefStore::list_refs`, which returns a `RefList` |
+| `ref_transaction_begin`, `_update`, `_create`, `_delete`, `_verify`, `_commit` | `RefStore::update_refs` with a slice of `RefUpdate` |
+| `REF_NO_DEREF`, `REF_SKIP_CREATE_REFLOG`, `REF_FORCE_CREATE_REFLOG` | `RefUpdate::follow`, `RefUpdate::log`, `RefLog::create` |
+| null `old_oid`, null `new_oid` | `Expected::Missing`, `Change::Delete` |
+| `enum ref_transaction_error` and messages | `RefError` |
+| `refs_for_each_reflog_ent` | `RefStore::read_reflog` |
+| `check_refname_format`, `refname_is_safe`, `is_root_ref_syntax`, `is_pseudo_ref` | the same names |
 
-    /// All refs under `prefix`, sorted by name.
-    async fn list_refs(&self, prefix: &[u8]) -> Result<Vec<Ref>, RefError>;
+## Decisions
 
-    /// Check every old value, then make all the changes and log them.
-    async fn update_refs(&self, updates: &[RefUpdate]) -> Result<(), RefError>;
+- **Each store follows `HEAD` itself.** Updating `HEAD` changes the branch
+  while both are locked, so `HEAD` cannot change in between. Shared code above
+  the trait could not promise that.
+- **One call for a whole transaction.** No transaction is left open between
+  calls. The `prepare` command of `git update-ref --stdin` and the
+  `reference-transaction` hook need a second phase, which can be added later.
+- **Atomic only until the first rename.** Everything is locked and checked
+  before anything changes. After that, files are renamed one by one, so a crash
+  or an I/O error can leave some of the changes made, as in git.
+- **Listing returns everything at once**, which is simple for stores in Python
+  and for `async`, but takes memory with very many refs.
 
-    /// The reflog of one ref, oldest entry first.
-    async fn read_reflog(&self, name: &[u8]) -> Result<Option<Vec<ReflogEntry>>, RefError>;
-}
-```
+## Where Rust differs from git
 
-A `RefUpdate` has the name, the new value or a deletion, the expected old
-value, whether to follow a symbolic ref, and the reflog's message and
-committer.
-
-| Git's backend | Here | Why |
+| Case | Git | Rust |
 |---|---|---|
-| `read_raw_ref`, `read_symbolic_ref` | `read_ref` | one call returns either kind |
-| `iterator_begin` and iterator callbacks | `list_refs` returns a `Vec` | simple to implement in Python and in `async` code; costs memory with very many refs |
-| `transaction_prepare`, `_finish`, `_abort` | one `update_refs` call | no transaction is left open across calls |
-| `enum ref_transaction_error`, and a message | `RefError` | a wrong old value must be distinguishable from an I/O error, so that callers can retry |
-| `create_on_disk`, `optimize`, `rename_ref`, `copy_ref`, `reflog_expire`, `fsck` | not in the trait at first | no workflow in `plan/call_flow.md` needs them from every store |
+| Well-formed names outside `refs/` that are not in capitals, such as `config` | read and written in the git directory | `InvalidName` |
+| A symbolic ref to an invalid name, such as `refs/../../x` | followed when it is updated | `Broken` |
+| Damaged refs in a listing | left out, with a warning at most | in `RefList::problems` |
+| A damaged line in `packed-refs` | dies when it reaches the line | an error for every read that needs the file |
+| `verify` of `HEAD` | adds an entry to its reflog that says the branch was deleted | nothing is logged |
+| Refused update of a ref in a new directory | the empty directory can stay | removed |
+| Rewriting `packed-refs` | the header always says `fully-peeled` | the header keeps saying what the old one did |
 
-Shared code above the trait, so that each store does not repeat it: checking
-names (`check_refname_format`, `refname_is_safe`), following symbolic refs up
-to 5 levels, the short-name rules (`ref_rev_parse_rules`), and peeling tags,
-which also needs an `ObjectStore`.
+## Not ported
 
-## To settle during the port
+- **Checking objects.** Git refuses a new value that does not exist, and one
+  that is not a commit for a branch. The store has no access to objects, so
+  its user has to check; `Repository` should.
+- Linked work trees (`commondir`, `worktrees/<name>/HEAD`) and `reftable`.
+  `FileRefStore::open` refuses both with `Unsupported`.
+- Packing refs. `packed-refs` is only rewritten to delete refs from it.
+- Renaming and copying refs, expiring and deleting reflogs, creating a store
+  on disk, and checking it (`fsck`).
+- Short names (`repo_dwim_ref`), which belong with `object-name`; peeling tags
+  that `packed-refs` has no record of; hidden refs and namespaces.
+- `core.ignoreCase`: on file systems that ignore case, names that differ only
+  in case are not told apart.
+- `core.preferSymlinkRefs`: symbolic links are read, but not written.
+- `core.fsync`: refs are not synced, which is git's default.
+- Batches in which single updates may fail (`REF_TRANSACTION_ALLOW_FAILURE`).
 
-- **Updating through `HEAD`.** A commit moves the branch and writes the
-  reflogs of both the branch and `HEAD`. Git's backends do this while they
-  hold the locks. If shared code did it instead, `HEAD` could change between
-  reading it and the update.
-- **One call or two phases.** A single `update_refs` cannot support the
-  `prepare` command of `git update-ref --stdin`. The `reference-transaction`
-  hook also needs a point where all refs are locked and nothing has changed.
-- **How atomic an update is.** The files backend checks and locks everything
-  first, but then renames one ref at a time, so a crash can leave some refs
-  moved. The trait should promise only that.
+## Tests
+
+`rust/inkwell/tests/refs.rs` makes the same random transactions with
+`FileRefStore` and `git update-ref --stdin` in two repositories, packing refs
+in between. Both must accept or refuse each one, and leave the same refs,
+`packed-refs` and reflogs. Name rules are compared with
+`git check-ref-format`. Other tests cover each kind of refusal, held locks,
+symbolic refs, and threads that update a branch while git packs it.
