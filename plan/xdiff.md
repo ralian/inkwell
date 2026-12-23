@@ -15,6 +15,7 @@ by file, one submodule per C file:
 | `xpatience.c` | `xdiff::patience` | patience diff |
 | `xhistogram.c` | `xdiff::histogram` | histogram diff |
 | `xemit.c`, `xemit.h` | `xdiff::emit` | unified diff hunks |
+| `xmerge.c` | `xdiff::merge` | three-way merge |
 
 Each port is checked against git's own `xdiff/`, compiled with `ctype.c`
 into a C program by `rust/inkwell/tests/common/xdiff.rs`. A test sends one
@@ -334,3 +335,77 @@ Where Rust differs from git:
 - The two kinds of `xdl_diff` output are two functions, `diff` taking an
   `Emit` and `diff_hunks` taking a closure, instead of one function that
   checks whether `hunk_func` is set.
+
+## `xmerge`
+
+`rust/inkwell/tests/xdiff_merge.rs` runs `xdl_merge` and `merge::merge` on
+8 000 merges and compares the conflict count and the merged bytes. The
+settings vary:
+
+- every level, favor and style;
+- marker sizes 0, 3 and 10;
+- names that are missing, empty or set;
+- Myers, patience and histogram diff, and `-b`.
+
+The ancestor and both sides come from a small pool with marker-like lines
+(`--`). Some edits are the same on both sides, some files use CR LF in all
+or only one of the three files, and some lack a final newline. The test
+fails unless more than 1 000 merges have conflicts. With temporary prints,
+it was seen to take every path:
+
+- joining hunks of different modes;
+- conflicts that refinement splits or finds identical;
+- both kinds of joined conflicts;
+- zdiff3 trimming;
+- CR LF markers.
+
+| Git | Rust |
+|---|---|
+| `xdl_merge` | `merge::merge(orig, mf1, mf2, xmp) -> Result<Merged, Error>` |
+| return value (conflict count), `mmfile_t *result` | `Merged { result, conflicts }` |
+| `xmparam_t` | `merge::MergeParams` |
+| `marker_size` (`<= 0` for the default) | `marker_size: usize` (0 for the default) |
+| `level`: `XDL_MERGE_MINIMAL` ... `XDL_MERGE_ZEALOUS_ALNUM` | `merge::Level` |
+| `favor`: 0, `XDL_MERGE_FAVOR_OURS`, `_THEIRS`, `_UNION` | `Option<merge::Favor>` |
+| `style`: 0, `XDL_MERGE_DIFF3`, `XDL_MERGE_ZEALOUS_DIFF3` | `merge::Style` |
+| `ancestor`, `file1`, `file2` | `Option<&[u8]>`; `None` and empty both mean no name |
+| `DEFAULT_CONFLICT_MARKER_SIZE` | `merge::DEFAULT_CONFLICT_MARKER_SIZE` |
+| `xdmerge_t` list, `mode` 0 to 4 | private `Hunk` in a `Vec`; `CONFLICT`, `TAKE_FIRST`, `TAKE_SECOND`, `IDENTICAL` |
+| `xdl_do_merge`, `xdl_append_merge`, `xdl_merge_cmp_lines` | private `do_merge`, `append_merge`, `same_lines` |
+| `xdl_refine_conflicts`, `xdl_refine_zdiff3_conflicts` | private functions of the same names |
+| `xdl_simplify_non_conflicts`, `xdl_merge_two_conflicts`, `lines_contain_alnum` | private `simplify_non_conflicts`, `lines_contain_alnum` |
+| `xdl_fill_merge_buffer`, `fill_conflict_hunk`, `xdl_recs_copy`, `xdl_orig_copy` | private `fill_merge_buffer`, `fill_conflict_hunk`, `recs_copy` |
+| `is_eol_crlf`, `is_cr_needed` | private, with `Option<bool>` for git's -1, 0, 1 |
+| `xdl_cleanup_merge` | counting `CONFLICT` hunks; `Drop` frees |
+
+Kept from git:
+
+- **A favored side turns each conflict into a resolved hunk while writing
+  the result, so a favored merge reports 0 conflicts.**
+- If one side has no changes, the result is the other side, byte for byte.
+- Identical changes on both sides are not hunks: the first side's lines
+  are copied between hunks. A conflict found identical by refinement
+  (mode 4) is skipped the same way.
+- Refinement diffs the two sides of a conflict with the caller's full
+  parameters, algorithm and anchors included, so a histogram failure
+  fails the merge. Diff3 styles cap the level at `Eager`. Zealous diff3
+  only trims lines shared at the ends.
+- Joins: conflicts with at most 3 lines between are joined, and with
+  `ZealousAlnum` also those with only lines without letters or digits
+  between.
+- Line endings: a line added inside a conflict and the marker lines end
+  in CR LF if the line before the hunk in the first side, the second side
+  and the ancestor's first line all agree on it. An undecided answer
+  passes to the next one, and a final undecided one means LF. A union
+  adds the missing newline only after the first side.
+- Conflict markers are `size` copies of `<`, `|`, `=` or `>`, then a space
+  and the name if there is one.
+
+Where Rust differs from git:
+
+- Git measures the result in one pass and writes it in a second. The port
+  writes it once into a `Vec`.
+- Hunks that refinement splits off get the ancestor range of the conflict
+  they came from. Git leaves `i0` and `chg0` uninitialized there, but
+  never reads them: only the diff3 styles show the ancestor, and they do
+  not refine that way.
