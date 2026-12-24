@@ -79,7 +79,7 @@ The index can only be used through names such as `:path`.
 | `odb` writes | shared permissions, compression and `fsync` settings, compatibility IDs, transactions, streaming | `plan/odb.md` |
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
 | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
-| `pathspec`, `dir` | `:(attr)`, the untracked cache, `core.ignoreCase` | `plan/pathspec.md`, `plan/dir.md` |
+| `pathspec`, `dir` | pathspecs from a file, the untracked cache, `core.ignoreCase` | `plan/pathspec.md`, `plan/dir.md` |
 | `hook` | running hooks | `plan/commit.md` |
 
 What to do next is decided by the workflows; see "What works today" in

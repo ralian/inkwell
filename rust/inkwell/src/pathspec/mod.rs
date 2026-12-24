@@ -1,5 +1,5 @@
 //! The paths that a command is limited to, from `pathspec.c` and `dir.c`:
-//! `src`, `*.rs`, `:(icase)readme`, `:!target`.
+//! `src`, `*.rs`, `:(icase)readme`, `:(attr:text)`, `:!target`.
 //!
 //! [`Pathspec::parse`] reads them and [`Pathspec::matches`] applies them.
 //! `plan/pathspec.md` lists what differs from git.
@@ -36,11 +36,6 @@ pub enum PathspecError {
     /// The variables in [`GlobalMagic`] contradict each other, or have a bad
     /// value.
     Environment(String),
-    /// It has `attr:`, which needs git's attributes.
-    Attributes {
-        /// The pathspec.
-        spec: Vec<u8>,
-    },
     /// It leads out of the work tree.
     Outside {
         /// The pathspec.
@@ -79,10 +74,6 @@ impl fmt::Display for PathspecError {
             ),
             Self::Magic { spec, reason } => write!(f, "{reason} in '{}'", text(spec)),
             Self::Environment(reason) => f.write_str(reason),
-            Self::Attributes { spec } => {
-                let spec = text(spec);
-                write!(f, "{spec}: pathspec magic 'attr' is not supported")
-            }
             Self::Outside { spec, worktree } => {
                 let (spec, worktree) = (text(spec), worktree.display());
                 write!(f, "'{spec}' is outside repository at '{worktree}'")
@@ -317,7 +308,7 @@ async fn parse_item(
         return Err(bad("'literal' and 'glob' are incompatible"));
     }
 
-    let (path, prefix_len) = if let Some(len) = own.prefix_len {
+    let (path, prefix_len) = if let Some(len) = magic.prefix_len {
         if !prefix.is_empty() || len > rest.len() {
             return Err(bad("invalid parameter for pathspec magic 'prefix'"));
         }

@@ -1,7 +1,12 @@
 //! Which paths a pathspec matches, from `dir.c`.
 
+use std::io;
+
 use super::{Item, Pathspec};
+use crate::attr::{AttrFiles, Attributes};
+use crate::odb::ObjectStore;
 use crate::read_cache::CacheEntry;
+use crate::refs::RefStore;
 use crate::wildmatch::{CASEFOLD, PATHNAME, wildmatch};
 
 /// `MATCHED_*`: how a path matches, the closest match last.
@@ -25,7 +30,7 @@ pub enum Target {
     /// `DO_MATCH_DIRECTORY`: a directory, or a submodule.
     Directory,
     /// `DO_MATCH_LEADING_PATHSPEC`: a directory that is to be searched. This
-    /// can match although nothing in it does.
+    /// can match although nothing in it does. Its attributes do not matter.
     Parent,
 }
 
@@ -34,28 +39,42 @@ pub enum Target {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seen(Vec<Option<MatchKind>>);
 
+#[maybe_async::maybe_async]
 impl Pathspec {
     /// `match_pathspec`: how a path matches, or `None` if it does not or is
     /// excluded.
     ///
     /// * `name`: the path from the top of the work tree.
     /// * `target`: what it is.
-    pub fn matches(&self, name: &[u8], target: Target) -> Option<MatchKind> {
-        self.matches_and_mark(name, target, &mut Seen::default())
+    /// * `files`: see [`Self::matches_and_mark`].
+    pub async fn matches<O: ObjectStore, R: RefStore>(
+        &self,
+        name: &[u8],
+        target: Target,
+        files: &mut AttrFiles<'_, O, R>,
+    ) -> io::Result<Option<MatchKind>> {
+        let mut seen = Seen::default();
+        self.matches_and_mark(name, target, files, &mut seen).await
     }
 
     /// `ce_path_match`: how an entry of the index matches.
     ///
     /// * `entry`: the entry.
-    /// * `seen`: see [`Self::matches_and_mark`].
-    pub fn matches_entry(&self, entry: &CacheEntry, seen: &mut Seen) -> Option<MatchKind> {
+    /// * `files`, `seen`: see [`Self::matches_and_mark`].
+    pub async fn matches_entry<O: ObjectStore, R: RefStore>(
+        &self,
+        entry: &CacheEntry,
+        files: &mut AttrFiles<'_, O, R>,
+        seen: &mut Seen,
+    ) -> io::Result<Option<MatchKind>> {
         let is_dir = entry.is_sparse_dir() || entry.is_gitlink();
         let target = if is_dir {
             Target::Directory
         } else {
             Target::File
         };
-        self.matches_and_mark(&entry.name, target, seen)
+        self.matches_and_mark(&entry.name, target, files, seen)
+            .await
     }
 
     /// `match_pathspec` with `seen`: also remember which pathspecs match. One
@@ -63,36 +82,59 @@ impl Pathspec {
     ///
     /// * `name`: the path from the top of the work tree.
     /// * `target`: what it is.
+    /// * `files`: where the attributes for `:(attr:...)` come from. They are
+    ///   only read if there is such a pathspec.
     /// * `seen`: the marks, for [`Self::unmatched`]. Start with the default,
     ///   and use it only with this pathspec.
-    pub fn matches_and_mark(
+    ///
+    /// Fails if attributes are needed that cannot be looked up; see
+    /// [`Repository::attributes`](crate::repository::Repository::attributes).
+    /// `:(attr:builtin_objectmode=...)` needs the file in the work tree.
+    pub async fn matches_and_mark<O: ObjectStore, R: RefStore>(
         &self,
         name: &[u8],
         target: Target,
+        files: &mut AttrFiles<'_, O, R>,
         seen: &mut Seen,
-    ) -> Option<MatchKind> {
+    ) -> io::Result<Option<MatchKind>> {
         if self.items.is_empty() {
-            return Some(MatchKind::Recursive);
+            return Ok(Some(MatchKind::Recursive));
         }
         seen.0.resize(self.items.len(), None);
+        let mut attributes = None;
+        let mut best = None;
         let marks = self.items.iter().zip(&mut seen.0);
-        let included = marks.filter(|(item, _)| !item.magic.exclude);
-        let best = included.filter_map(|(item, mark)| {
+        for (item, mark) in marks.filter(|(item, _)| !item.magic.exclude) {
             let kind = item.matches(name, target);
-            *mark = kind.max(*mark);
-            kind
-        });
-        let best = best.max()?;
-        // Whatever may be in a directory, it is not excluded as a whole.
-        let target = match target {
-            Target::Parent => Target::Directory,
-            target => target,
-        };
-        let mut excluded = self.items.iter().filter(|item| item.magic.exclude);
-        let is_excluded = excluded.any(|item| item.matches(name, target).is_some());
-        (!is_excluded).then_some(best)
+            // Files can have attributes that their directory does not have.
+            if kind.is_some()
+                && (target == Target::Parent
+                    || item.has_attributes(name, files, &mut attributes).await?)
+            {
+                *mark = kind.max(*mark);
+                best = kind.max(best);
+            }
+        }
+        if best.is_none() {
+            return Ok(None);
+        }
+        for item in self.items.iter().filter(|item| item.magic.exclude) {
+            // Whatever may be in a directory, it is not excluded as a whole.
+            let is_excluded = if target == Target::Parent {
+                item.magic.attributes.is_none() && item.matches(name, Target::Directory).is_some()
+            } else {
+                item.matches(name, target).is_some()
+                    && item.has_attributes(name, files, &mut attributes).await?
+            };
+            if is_excluded {
+                return Ok(None);
+            }
+        }
+        Ok(best)
     }
+}
 
+impl Pathspec {
     /// `simplify_away`: whether a path, or something in it, could match. This
     /// can be true although nothing does.
     ///
@@ -137,7 +179,37 @@ impl Pathspec {
 }
 
 impl Item {
-    /// `match_pathspec_item`.
+    /// `match_pathspec_attrs`: whether a path has the attributes that are
+    /// asked for.
+    ///
+    /// * `name`: the path from the top of the work tree.
+    /// * `files`: where to look.
+    /// * `found`: the attributes of the path, once they are looked up.
+    #[maybe_async::maybe_async]
+    async fn has_attributes<O: ObjectStore, R: RefStore>(
+        &self,
+        name: &[u8],
+        files: &mut AttrFiles<'_, O, R>,
+        found: &mut Option<Attributes>,
+    ) -> io::Result<bool> {
+        for (attribute, wanted) in self.magic.attributes.iter().flatten() {
+            let has_wanted = if attribute == b"builtin_objectmode" {
+                files.object_mode(name).await? == *wanted
+            } else {
+                if found.is_none() {
+                    *found = Some(files.attributes(name).await?);
+                }
+                let found = found.as_ref();
+                found.is_some_and(|found| found.state(attribute) == wanted)
+            };
+            if !has_wanted {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// `match_pathspec_item`, without the attributes.
     fn matches(&self, name: &[u8], target: Target) -> Option<MatchKind> {
         let path = &self.path[..];
         if self.magic.icase && !name.starts_with(&path[..self.prefix_len]) {

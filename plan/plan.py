@@ -347,7 +347,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("pathspec",),
         "`pathspec`",
-        "`attr` magic, pathspecs from a file, sparse index",
+        "pathspecs from a file, a depth limit, sparse index",
         "pathspec.md",
     ),
     (

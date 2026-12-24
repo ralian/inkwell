@@ -6,6 +6,7 @@ use std::io::{self, Write, stdout};
 use std::path::Path;
 use std::process::ExitCode;
 
+use inkwell::attr::AttrFiles;
 use inkwell::convert::EolChange;
 use inkwell::dir::{Excludes, Untracked, find_untracked};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
@@ -155,13 +156,14 @@ fn check_matches(
         .entries()
         .iter()
         .partition(|entry| entry.has(CE_SKIP_WORKTREE));
-    present.into_iter().for_each(|entry| {
-        pathspec.matches_entry(entry, &mut seen);
-    });
+    let mut files = AttrFiles::new(repo, index);
+    for entry in present {
+        pathspec.matches_entry(entry, &mut files, &mut seen)?;
+    }
     let mut seen_anywhere = seen.clone();
-    skipped.into_iter().for_each(|entry| {
-        pathspec.matches_entry(entry, &mut seen_anywhere);
-    });
+    for entry in skipped {
+        pathspec.matches_entry(entry, &mut files, &mut seen_anywhere)?;
+    }
 
     let shown = String::from_utf8_lossy;
     if let Some(spec) = pathspec.missing(&seen_anywhere, repo.worktree()).first() {

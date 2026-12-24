@@ -9,16 +9,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
+use crate::attr::AttrFiles;
 use crate::config::is_missing;
 use crate::convert::unsupported;
 use crate::hash::ObjectId;
 use crate::object::parse_tree;
-use crate::odb::ObjectType;
+use crate::odb::{ObjectStore, ObjectType};
 use crate::pathspec::{Pathspec, Seen};
 use crate::read_cache::{
     AddOptions, CE_INTENT_TO_ADD, CE_SKIP_WORKTREE, CE_UPTODATE, CE_VALID, CacheEntry,
     IndexRepository, IndexState, LeadingDirs, MatchOptions, worktree_path,
 };
+use crate::refs::RefStore;
+use crate::repository::Repository;
 use crate::statinfo::Stat;
 use crate::tempfile::fs;
 
@@ -43,8 +46,8 @@ pub enum FileChange {
 /// [`FileChange::Modified`] file can turn out to be the same;
 /// [`IndexState::add_file`] tells.
 #[maybe_async::maybe_async]
-pub async fn changed_files(
-    repo: &impl IndexRepository,
+pub async fn changed_files<O: ObjectStore, R: RefStore>(
+    repo: &Repository<O, R>,
     index: &IndexState,
     pathspec: &Pathspec,
 ) -> io::Result<Vec<FileChange>> {
@@ -52,6 +55,7 @@ pub async fn changed_files(
         racy_is_dirty: true,
         ..MatchOptions::default()
     };
+    let mut files = AttrFiles::new(repo, index);
     let mut dirs = LeadingDirs::default();
     let mut changes = Vec::new();
     let mut last_unmerged: Option<&[u8]> = None;
@@ -61,7 +65,8 @@ pub async fn changed_files(
         if last_unmerged == Some(name)
             || !is_unmerged && entry.has(CE_UPTODATE | CE_SKIP_WORKTREE | CE_VALID)
             || pathspec
-                .matches_entry(entry, &mut Seen::default())
+                .matches_entry(entry, &mut files, &mut Seen::default())
+                .await?
                 .is_none()
         {
             continue;
@@ -120,8 +125,8 @@ async fn existing_file(
 /// [`IndexState::refresh`]. Fails with [`io::ErrorKind::Unsupported`] for a
 /// sparse index. If it fails, the index may be partly reset.
 #[maybe_async::maybe_async]
-pub async fn reset_to_tree(
-    repo: &impl IndexRepository,
+pub async fn reset_to_tree<O: ObjectStore, R: RefStore>(
+    repo: &Repository<O, R>,
     index: &mut IndexState,
     tree: Option<&ObjectId>,
     pathspec: &Pathspec,
@@ -137,8 +142,10 @@ pub async fn reset_to_tree(
     let mut removed = BTreeSet::new();
     let mut unchanged = BTreeSet::new();
     let mut skipped = BTreeSet::new();
+    let mut files = AttrFiles::new(repo, index);
     for entry in index.entries() {
-        if pathspec.matches_entry(entry, seen).is_none() {
+        let kind = pathspec.matches_entry(entry, &mut files, seen).await?;
+        if kind.is_none() {
             unchanged.insert(entry.name.clone());
             continue;
         }
@@ -154,10 +161,15 @@ pub async fn reset_to_tree(
             skipped.insert(entry.name.clone());
         }
     }
-    wanted.retain(|name, entry| {
-        !unchanged.contains(name)
-            && (!index.name_is_other(name) || pathspec.matches_entry(entry, seen).is_some())
-    });
+    for (name, entry) in &wanted {
+        if index.name_is_other(name) {
+            let kind = pathspec.matches_entry(entry, &mut files, seen).await?;
+            if kind.is_none() {
+                unchanged.insert(name.clone());
+            }
+        }
+    }
+    wanted.retain(|name, _| !unchanged.contains(name));
 
     removed
         .iter()

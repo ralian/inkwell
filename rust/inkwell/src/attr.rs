@@ -1,6 +1,6 @@
 //! What `.gitattributes` files say about a path, from `attr.c`.
 //!
-//! [`Repository::attributes`] looks a path up. `plan/convert.md` lists what
+//! [`Repository::attributes`] looks a path up, and [`AttrFiles`] many. `plan/convert.md` lists what
 //! differs from git.
 
 use std::collections::HashMap;
@@ -9,11 +9,12 @@ use std::path::Path;
 
 use crate::convert::unsupported;
 use crate::dir::ignore::Pattern;
-use crate::odb::ObjectStore;
+use crate::odb::{FileStore, ObjectStore};
 use crate::parse::unquote_c_style;
-use crate::read_cache::{IndexRepository, IndexState, worktree_path};
-use crate::refs::RefStore;
+use crate::read_cache::{IndexRepository, IndexState, create_ce_mode, worktree_path};
+use crate::refs::{FileRefStore, RefStore};
 use crate::repository::Repository;
+use crate::statinfo::Stat;
 use crate::tempfile::fs;
 
 /// The largest file that git reads (`ATTR_MAX_FILE_SIZE`).
@@ -49,8 +50,12 @@ impl Attributes {
     ///
     /// * `name`: its name, such as `text`.
     pub fn get(&self, name: &str) -> &AttrState {
+        self.state(name.as_bytes())
+    }
+
+    pub(crate) fn state(&self, name: &[u8]) -> &AttrState {
         const UNSPECIFIED: &AttrState = &AttrState::Unspecified;
-        self.0.get(name.as_bytes()).unwrap_or(UNSPECIFIED)
+        self.0.get(name).unwrap_or(UNSPECIFIED)
     }
 
     /// `git_all_attrs`: the attributes that are specified, in no particular
@@ -62,7 +67,7 @@ impl Attributes {
 }
 
 /// `struct attr_state`: an attribute and its new state.
-type Assignment = (Vec<u8>, AttrState);
+pub(crate) type Assignment = (Vec<u8>, AttrState);
 
 /// What a line applies to.
 enum Target {
@@ -149,11 +154,15 @@ fn parse_state(word: &[u8]) -> Option<Assignment> {
     Some((valid_name(name)?.into(), state))
 }
 
-/// `attr_name_valid` and `attr_name_reserved`.
-fn valid_name(name: &[u8]) -> Option<&[u8]> {
+/// `attr_name_valid`.
+pub(crate) fn is_valid_name(name: &[u8]) -> bool {
     let is_valid = |byte: &u8| byte.is_ascii_alphanumeric() || b"-._".contains(byte);
-    let is_name = !name.is_empty() && name[0] != b'-' && name.iter().all(is_valid);
-    (is_name && !name.starts_with(b"builtin_")).then_some(name)
+    !name.is_empty() && name[0] != b'-' && name.iter().all(is_valid)
+}
+
+/// The name, unless it may not be used in a file (`attr_name_reserved`).
+fn valid_name(name: &[u8]) -> Option<&[u8]> {
+    (is_valid_name(name) && !name.starts_with(b"builtin_")).then_some(name)
 }
 
 fn trim_start(text: &[u8]) -> &[u8] {
@@ -170,9 +179,9 @@ fn split_word(text: &[u8]) -> (&[u8], &[u8]) {
 /// `collect_some_attrs`: what the files say about a path.
 ///
 /// * `frames`: the files, the most important first.
-fn collect(frames: &[Frame], path: &[u8], ignore_case: bool) -> Attributes {
+fn collect(frames: &[&Frame], path: &[u8], ignore_case: bool) -> Attributes {
     let lines = || {
-        let frames = frames.iter();
+        let frames = frames.iter().copied();
         frames.flat_map(|frame| frame.lines.iter().rev().map(move |line| (frame, line)))
     };
     let mut macros: HashMap<&[u8], &[Assignment]> = HashMap::new();
@@ -211,50 +220,132 @@ impl<O: ObjectStore, R: RefStore> Repository<O, R> {
     ///   exist.
     ///
     /// Like git, this leaves out files that cannot be read, and lines that
-    /// are not valid. It reads the files each time. Fails with
-    /// [`io::ErrorKind::Unsupported`] if `attr.tree` is set.
+    /// are not valid. It reads the files each time; [`AttrFiles`] does not.
+    /// Fails with [`io::ErrorKind::Unsupported`] if `attr.tree` is set.
     #[maybe_async::maybe_async]
     pub async fn attributes(&self, index: &IndexState, path: &[u8]) -> io::Result<Attributes> {
-        let conversion = self.conversion();
-        if conversion.attributes_tree.is_some() {
+        AttrFiles::new(self, index).attributes(path).await
+    }
+}
+
+/// The attributes files of a repository, to look up many paths. Each file is
+/// read once, when it is first needed, so later changes are not noticed.
+pub struct AttrFiles<'a, O = FileStore, R = FileRefStore> {
+    repo: &'a Repository<O, R>,
+    index: &'a IndexState,
+    /// Those that apply everywhere, once they are read.
+    global: Option<GlobalFrames>,
+    /// The `.gitattributes` of each directory, if it has one. The path is
+    /// empty, or has a `/` at the end.
+    dirs: HashMap<Vec<u8>, Option<Frame>>,
+}
+
+struct GlobalFrames {
+    /// `info/attributes`, which counts more than any `.gitattributes`.
+    info: Option<Frame>,
+    /// The others, the most important first.
+    rest: Vec<Frame>,
+}
+
+impl<'a, O: ObjectStore, R: RefStore> AttrFiles<'a, O, R> {
+    /// * `repo`: the repository.
+    /// * `index`: its index, whose `.gitattributes` count where the work tree
+    ///   has none.
+    pub fn new(repo: &'a Repository<O, R>, index: &'a IndexState) -> Self {
+        Self {
+            repo,
+            index,
+            global: None,
+            dirs: HashMap::new(),
+        }
+    }
+
+    /// The same as [`Repository::attributes`].
+    ///
+    /// * `path`: the path from the top of the work tree. The file need not
+    ///   exist.
+    #[maybe_async::maybe_async]
+    pub async fn attributes(&mut self, path: &[u8]) -> io::Result<Attributes> {
+        if self.repo.conversion().attributes_tree.is_some() {
             return Err(unsupported("attr.tree is not supported"));
         }
-        let mut frames = Vec::new();
-        let info = self.git_dir().join("info/attributes");
-        frames.extend(read_file(&info, 0, true).await);
-
+        if self.global.is_none() {
+            self.global = Some(self.read_global().await);
+        }
         let slashes = path.iter().enumerate().filter(|&(_, &byte)| byte == b'/');
-        let mut dirs: Vec<_> = slashes.map(|(end, _)| end + 1).collect();
-        dirs.insert(0, 0);
-        for base_len in dirs.into_iter().rev() {
-            let name = [&path[..base_len], b".gitattributes"].concat();
-            let macros = base_len == 0;
-            let file = worktree_path(self.worktree(), &name);
-            let is_link = fs::symlink_metadata(&file).await;
-            let is_link = is_link.is_ok_and(|file| file.is_symlink());
-            let frame = if is_link {
-                None
-            } else {
-                read_file(&file, base_len, macros).await
-            };
-            if frame.is_some() {
-                frames.extend(frame);
-                continue;
+        let mut dirs = vec![&path[..0]];
+        dirs.extend(slashes.map(|(end, _)| &path[..=end]));
+        for &dir in &dirs {
+            if !self.dirs.contains_key(dir) {
+                let frame = self.read_dir(dir).await?;
+                self.dirs.insert(dir.into(), frame);
             }
-            if index.sparse_dir_of(&name).is_some() {
-                return Err(unsupported(
-                    "attributes in a sparse index are not supported",
-                ));
-            }
-            let data = index.read_blob(self, &name).await?;
-            frames.extend(data.map(|data| Frame::parse(&data, base_len, macros)));
         }
 
-        for file in conversion.attributes_files.iter().rev() {
-            frames.extend(read_file(&self.worktree().join(file), 0, true).await);
+        let info = self.global.iter().filter_map(|global| global.info.as_ref());
+        let dirs = dirs.iter().rev();
+        let dirs = dirs.filter_map(|&dir| self.dirs.get(dir)?.as_ref());
+        let rest = self.global.iter().flat_map(|global| &global.rest);
+        let frames: Vec<_> = info.chain(dirs).chain(rest).collect();
+        Ok(collect(&frames, path, self.repo.index_config().ignore_case))
+    }
+
+    #[maybe_async::maybe_async]
+    async fn read_global(&self) -> GlobalFrames {
+        let info = self.repo.git_dir().join("info/attributes");
+        let mut rest = Vec::new();
+        for file in self.repo.conversion().attributes_files.iter().rev() {
+            rest.extend(read_file(&self.repo.worktree().join(file), 0, true).await);
         }
-        frames.push(Frame::parse(BUILTIN, 0, true));
-        Ok(collect(&frames, path, self.index_config().ignore_case))
+        rest.push(Frame::parse(BUILTIN, 0, true));
+        GlobalFrames {
+            info: read_file(&info, 0, true).await,
+            rest,
+        }
+    }
+
+    /// `read_attr`: the `.gitattributes` of a directory.
+    #[maybe_async::maybe_async]
+    async fn read_dir(&self, dir: &[u8]) -> io::Result<Option<Frame>> {
+        let name = [dir, b".gitattributes"].concat();
+        let macros = dir.is_empty();
+        let file = worktree_path(self.repo.worktree(), &name);
+        let is_link = fs::symlink_metadata(&file).await;
+        if !is_link.is_ok_and(|file| file.is_symlink()) {
+            let frame = read_file(&file, dir.len(), macros).await;
+            if frame.is_some() {
+                return Ok(frame);
+            }
+        }
+        if self.index.sparse_dir_of(&name).is_some() {
+            return Err(unsupported(
+                "attributes in a sparse index are not supported",
+            ));
+        }
+        let data = self.index.read_blob(self.repo, &name).await?;
+        Ok(data.map(|data| Frame::parse(&data, dir.len(), macros)))
+    }
+
+    /// `builtin_object_mode_attr`: the value of `builtin_objectmode`, which
+    /// [`Attributes`] does not have: the mode of the file, such as `100644`.
+    ///
+    /// * `path`: the path from the top of the work tree. It must exist there.
+    #[maybe_async::maybe_async]
+    pub(crate) async fn object_mode(&self, path: &[u8]) -> io::Result<AttrState> {
+        let file = worktree_path(self.repo.worktree(), path);
+        let metadata = fs::symlink_metadata(&file).await.map_err(|error| {
+            let message = format!("unable to stat '{}': {error}", path.escape_ascii());
+            io::Error::new(error.kind(), message)
+        })?;
+        let mut mode = create_ce_mode(Stat::from(&metadata).mode);
+        if metadata.is_dir() {
+            let is_module = match self.index.name_pos(path) {
+                Ok(pos) => self.index.entries()[pos].is_gitlink(),
+                Err(_) => self.repo.resolve_gitlink(path).await?.is_some(),
+            };
+            mode = if is_module { 0o160000 } else { 0o040000 };
+        }
+        Ok(AttrState::Value(format!("{mode:06o}").into_bytes()))
     }
 }
 

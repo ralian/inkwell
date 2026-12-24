@@ -13,9 +13,12 @@ use std::ffi::OsString;
 use std::os::unix::fs::symlink;
 
 use common::repo::Repo;
+use inkwell::attr::AttrFiles;
 use inkwell::hash::HashAlgo;
 use inkwell::pathspec::{GlobalMagic, MatchKind, Pathspec, PathspecError, Seen, Target};
-use inkwell::read_cache::{IndexState, ReadOptions};
+use inkwell::read_cache::{IndexConfig, IndexState, ReadOptions};
+use inkwell::refs::FileRefOptions;
+use inkwell::repository::Repository;
 
 const FILES: [&str; 17] = [
     "README",
@@ -128,6 +131,57 @@ const INVALID: [&str; 12] = [
     ":(exclude",
 ];
 
+/// What [`attributes_repo`] is asked for.
+const ATTRIBUTES: [&str; 34] = [
+    ":(attr:foo)",
+    ":(attr:foo)dir",
+    ":(attr:foo)*.c",
+    ":(attr:foo)missing",
+    ":(attr:!foo)",
+    ":(attr:-foo)",
+    ":(attr:-foo bar)",
+    ":(attr:  foo   bar )",
+    ":(attr:foo !bar)",
+    ":(attr:v=1)",
+    ":(attr:v=2)",
+    ":(attr:v=a\\,b)",
+    ":(attr:v=)",
+    ":(attr:v)",
+    ":(attr:!v)",
+    ":(attr:macro)",
+    ":(attr:mv=x)",
+    ":(attr:!macro)",
+    ":(attr:indir)",
+    ":(attr:onmodule)",
+    ":(attr:binary)",
+    ":(attr:-text)",
+    ":(attr:nowhere)",
+    ":(attr:builtin_objectmode=100644)",
+    ":(attr:builtin_objectmode=100755)a",
+    ":(attr:builtin_objectmode=120000)",
+    ":(attr:builtin_objectmode=160000)",
+    ":(attr:!builtin_objectmode)",
+    ":(attr:builtin_other)",
+    ":(attr:!builtin_other)a",
+    ":(attr)a",
+    ":(attr: )a",
+    ":(top,attr:foo)",
+    ":(attr:foo,icase)DIR",
+];
+
+const INVALID_ATTRIBUTES: [&str; 10] = [
+    ":(attr:)a",
+    ":(attr:foo,attr:foo)a",
+    ":(attr:foo,attr: )a",
+    ":(attr:f/o)a",
+    ":(attr:--foo)a",
+    ":(attr:!)a",
+    ":(attr:-foo=1)a",
+    ":(attr:v=a.b)a",
+    ":(attr:v=a\\ b)a",
+    ":(attr:v=a\\)a",
+];
+
 const VARS: [&str; 4] = [
     "GIT_LITERAL_PATHSPECS",
     "GIT_GLOB_PATHSPECS",
@@ -145,6 +199,40 @@ fn repo(name: &str) -> Repo {
     let commit = format!("160000,{},module", "1".repeat(40));
     git.git(&["update-index", "--add", "--cacheinfo", &commit]);
     git
+}
+
+/// A repository in which files have attributes.
+fn attributes_repo(name: &str) -> Repo {
+    let git = Repo::new(name, HashAlgo::Sha1);
+    for file in FILES {
+        git.write(file, b"");
+    }
+    let top = b"*.c foo v=1\ndir/** bar\n[attr]macro mv=x\na macro\nmodule onmodule\n\
+        dir/ nowhere\nab binary\nREADME v=a,b\nstar* v= -foo\n";
+    git.write(".gitattributes", top);
+    git.write("dir/.gitattributes", b"b.c -foo\nsub/a foo v\n");
+    git.write("dir/sub/.gitattributes", b"* indir\n");
+    symlink("a", git.path("link")).unwrap();
+    git.git(&["add", "."]);
+    // The index counts where there is no file.
+    std::fs::remove_file(git.path("dir/sub/.gitattributes")).unwrap();
+    git.git(&["update-index", "--force-remove", "dirt"]);
+    git.git(&["init", "-q", "module"]);
+    let commit = ["commit", "-q", "--allow-empty", "-m", "x"];
+    git.git(&[&["-C", "module"], &commit[..]].concat());
+    git.git(&["-c", "advice.addEmbeddedRepo=false", "add", "module"]);
+    git.git(&["update-index", "--skip-worktree", "dir/sub/.gitattributes"]);
+    git
+}
+
+#[maybe_async::maybe_async]
+async fn open(git: &Repo) -> (Repository, IndexState) {
+    let (config, refs) = (IndexConfig::default(), FileRefOptions::default());
+    let (git_dir, top) = (git.path(".git"), git.path(""));
+    let repo = Repository::open(&git_dir, &top, HashAlgo::Sha1, config, refs).await;
+    let options = ReadOptions::default();
+    let index = IndexState::read(HashAlgo::Sha1, git.index_path(), &options).await;
+    (repo.unwrap(), index.unwrap())
 }
 
 /// The matching files and the pathspecs that match nothing, or `None` if git
@@ -185,14 +273,14 @@ async fn ours(git: &Repo, dir: &str, specs: &[&str]) -> Matched {
     let global = GlobalMagic::from_vars(var).ok()?;
     let pathspec = Pathspec::parse(specs, dir.as_bytes(), &worktree, global).await;
     let pathspec = pathspec.ok()?;
-    let options = ReadOptions::default();
-    let index = IndexState::read(HashAlgo::Sha1, git.index_path(), &options).await;
-    let index = index.unwrap();
+    let (repo, index) = open(git).await;
+    let mut attributes = AttrFiles::new(&repo, &index);
     let mut seen = Seen::default();
     let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).unwrap();
     let mut files = Vec::new();
     for entry in index.entries() {
-        if pathspec.matches_entry(entry, &mut seen).is_some() {
+        let kind = pathspec.matches_entry(entry, &mut attributes, &mut seen);
+        if kind.await.unwrap().is_some() {
             let name = [&entry.name[..], b"/"].concat();
             assert!(name.starts_with(pathspec.common_prefix()), "{specs:?}");
             files.push(text(&entry.name));
@@ -269,9 +357,42 @@ async fn invalid_pathspecs_are_refused() {
         assert_eq!(theirs(&git, "dir/", &[spec]), None, "{spec}");
         compare(&git, "dir/", &[spec]).await;
     }
-    let global = GlobalMagic::default();
-    let error = Pathspec::parse(&[":(attr:text)a"], b"", &git.path(""), global).await;
-    assert!(matches!(error, Err(PathspecError::Attributes { .. })));
+    for spec in INVALID_ATTRIBUTES {
+        assert_eq!(theirs(&git, "", &[spec]), None, "{spec}");
+        compare(&git, "", &[spec]).await;
+    }
+}
+
+#[maybe_async::test(feature = "sync", async(not(feature = "sync"), tokio::test))]
+async fn attributes_are_matched() {
+    let git = attributes_repo("pathspec-attributes");
+    for dir in ["", "dir/"] {
+        for spec in ATTRIBUTES {
+            if spec.contains("builtin_objectmode") {
+                continue;
+            }
+            compare(&git, dir, &[spec]).await;
+            let exclude = spec.replace(":(", ":(exclude,");
+            compare(&git, dir, &[":/", &exclude]).await;
+            compare(&git, dir, &["*.c", ":/a", spec, ":!sub"]).await;
+        }
+    }
+    // Git needs the file for this one.
+    git.write("dir/sub/.gitattributes", b"* indir\n");
+    for spec in ATTRIBUTES {
+        compare(&git, "", &[spec]).await;
+    }
+    std::fs::remove_file(git.path("a")).unwrap();
+    let mode = [":(attr:builtin_objectmode=100644)"];
+    assert_eq!(theirs(&git, "", &mode), None);
+    let (repo, index) = open(&git).await;
+    let pathspec = parse(&mode).await;
+    let mut files = AttrFiles::new(&repo, &index);
+    let error = pathspec.matches(b"a", Target::File, &mut files).await;
+    assert_eq!(error.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    // The path is compared first.
+    let other = pathspec.matches(b"main.c", Target::File, &mut files).await;
+    assert_eq!(other.unwrap(), Some(MatchKind::Recursive));
 }
 
 #[maybe_async::test(feature = "sync", async(not(feature = "sync"), tokio::test))]
@@ -342,7 +463,14 @@ async fn kinds_are_as_documented_by_git() {
     use MatchKind::{Exact, Leading, Recursive, Wildcard};
     use Target::{Directory, File, Parent};
 
+    let git = repo("pathspec-kinds");
+    let (repo, index) = open(&git).await;
+    let mut files = AttrFiles::new(&repo, &index);
     for (spec, name, target, expected) in [
+        // Something in it can have the attribute.
+        ("a/b", "a/b/", Parent, Some(Recursive)),
+        (":(attr:x)a", "a/b/", Parent, Some(Recursive)),
+        (":(attr:x)a", "a/b", File, None),
         // The table above `match_pathspec_item`.
         ("a/b", "a/b", File, Some(Exact)),
         ("a/b", "a/b/", Directory, Some(Recursive)),
@@ -363,18 +491,32 @@ async fn kinds_are_as_documented_by_git() {
         ("*.c", "a/", Directory, None),
     ] {
         let pathspec = parse(&[spec]).await;
-        let kind = pathspec.matches(name.as_bytes(), target);
-        assert_eq!(kind, expected, "{spec} {name} {target:?}");
+        let kind = pathspec.matches(name.as_bytes(), target, &mut files).await;
+        assert_eq!(kind.unwrap(), expected, "{spec} {name} {target:?}");
     }
-    let pathspec = parse(&["a", ":!a/b/*.c"]).await;
-    assert_eq!(pathspec.matches(b"a/b/", Parent), Some(Recursive));
-    assert_eq!(pathspec.matches(b"a/b/x.c", File), None);
-    // From git's commit 16abad3360.
-    let pathspec = parse(&["a/b", "a/c", ":!x/b", ":!zz"]).await;
-    assert_eq!(pathspec.matches(b"a/b/m", File), Some(Recursive));
-    let pathspec = parse(&["dir/a", ":(top,exclude)"]).await;
-    assert_eq!(pathspec.matches(b"dir/a", File), None);
-    let none = parse(&[]).await;
-    assert!(none.is_empty());
-    assert_eq!(none.matches(b"a", File), Some(Recursive));
+    for (specs, name, target, expected) in [
+        (&["a", ":!a/b/*.c"][..], "a/b/", Parent, Some(Recursive)),
+        (&["a", ":!a/b/*.c"], "a/b/x.c", File, None),
+        (
+            &["a", ":(exclude,attr:!x)"],
+            "a/b/",
+            Parent,
+            Some(Recursive),
+        ),
+        (&["a", ":(exclude,attr:!x)"], "a/b", File, None),
+        // From git's commit 16abad3360.
+        (
+            &["a/b", "a/c", ":!x/b", ":!zz"],
+            "a/b/m",
+            File,
+            Some(Recursive),
+        ),
+        (&["dir/a", ":(top,exclude)"], "dir/a", File, None),
+        (&[], "a", File, Some(Recursive)),
+    ] {
+        let pathspec = parse(specs).await;
+        assert_eq!(pathspec.is_empty(), specs.is_empty());
+        let kind = pathspec.matches(name.as_bytes(), target, &mut files).await;
+        assert_eq!(kind.unwrap(), expected, "{specs:?} {name} {target:?}");
+    }
 }

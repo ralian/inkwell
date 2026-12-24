@@ -8,6 +8,7 @@ pub(crate) mod ignore;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::attr::AttrFiles;
 use crate::config::{Config, ConfigEnv, ConfigError, is_missing, path_to_bytes};
 use crate::convert::unsupported;
 use crate::odb::ObjectStore;
@@ -99,6 +100,7 @@ struct Walk<'a, O, R> {
     repo: &'a Repository<O, R>,
     index: &'a IndexState,
     pathspec: &'a Pathspec,
+    attributes: AttrFiles<'a, O, R>,
     /// Whether `.gitignore` files count.
     ignores: bool,
     /// `EXC_DIRS`.
@@ -136,6 +138,7 @@ pub async fn find_untracked<O: ObjectStore, R: RefStore>(
         repo,
         index,
         pathspec,
+        attributes: AttrFiles::new(repo, index),
         ignores: excludes.is_some(),
         levels: Vec::new(),
         files: Vec::new(),
@@ -148,13 +151,17 @@ pub async fn find_untracked<O: ObjectStore, R: RefStore>(
         walk.search(start).await?;
     }
     let mut found = walk.found;
-    found.paths.retain(|path| {
+    let files = &mut walk.attributes;
+    for path in std::mem::take(&mut found.paths) {
         let (name, target) = match path.strip_suffix(b"/") {
             Some(dir) => (dir, Target::Directory),
             None => (&path[..], Target::File),
         };
-        pathspec.matches_and_mark(name, target, seen).is_some()
-    });
+        let kind = pathspec.matches_and_mark(name, target, files, seen).await?;
+        if kind.is_some() {
+            found.paths.push(path);
+        }
+    }
     found.paths.sort_unstable();
     found.ignored.sort_unstable();
     Ok(found)
@@ -326,7 +333,7 @@ impl<O: ObjectStore, R: RefStore> Walk<'_, O, R> {
     }
 
     async fn treatment(
-        &self,
+        &mut self,
         path: &[u8],
         kind: Kind,
         level: Option<usize>,
@@ -344,15 +351,17 @@ impl<O: ObjectStore, R: RefStore> Walk<'_, O, R> {
         }
         match kind {
             Kind::Directory => self.directory_treatment(path).await,
-            Kind::File if self.pathspec.matches(path, Target::File).is_some() => {
-                Ok(Treatment::Untracked)
+            Kind::File => {
+                let files = &mut self.attributes;
+                let kind = self.pathspec.matches(path, Target::File, files).await?;
+                Ok(kind.map_or(Treatment::Skip, |_| Treatment::Untracked))
             }
-            Kind::File | Kind::Other => Ok(Treatment::Skip),
+            Kind::Other => Ok(Treatment::Skip),
         }
     }
 
     /// `treat_directory`.
-    async fn directory_treatment(&self, path: &[u8]) -> io::Result<Treatment> {
+    async fn directory_treatment(&mut self, path: &[u8]) -> io::Result<Treatment> {
         let dir = [path, b"/"].concat();
         let entries = self.index.entries();
         let (Ok(pos) | Err(pos)) = self.index.name_pos(&dir);
@@ -375,7 +384,9 @@ impl<O: ObjectStore, R: RefStore> Walk<'_, O, R> {
                 return Ok(Treatment::Skip);
             }
         }
-        let Some(kind) = self.pathspec.matches(&dir, Target::Parent) else {
+        let files = &mut self.attributes;
+        let kind = self.pathspec.matches(&dir, Target::Parent, files).await?;
+        let Some(kind) = kind else {
             return Ok(Treatment::Skip);
         };
         if self.is_other_repository(path).await {

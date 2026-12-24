@@ -270,6 +270,63 @@ fn unstaging_is_the_same_as_gits() {
 }
 
 #[test]
+fn attributes_choose_files() {
+    let repo = Repo::new("stage-attributes");
+    let attributes = "*.gen generated kind=code\ndir/*.txt -generated\n[attr]both generated b\n\
+        same both\n";
+    repo.write(".gitattributes", attributes);
+    repo.write("dir/.gitattributes", "sub.gen !generated\n");
+    let files = ["a.gen", "same", "dir/b.gen", "dir/b.txt", "dir/sub.gen"];
+    for file in files {
+        repo.write(file, file);
+    }
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-q", "-m", "files"]);
+    for file in ["a.gen", "dir/b.gen", "dir/b.txt", "new.gen", "dir/new.gen"] {
+        repo.write(file, "changed");
+    }
+    std::fs::remove_file(repo.path("dir/sub.gen")).unwrap();
+    repo.write("dir/new", "new");
+    let specs: [&[&str]; 12] = [
+        &[":(attr:generated)"],
+        &[":(attr:-generated)"],
+        &[":(attr:!generated)"],
+        &[":(attr:kind=code)dir"],
+        &[":(attr:generated b)"],
+        &[":(attr:missing)"],
+        &[":(attr:missing)*.gen"],
+        &[":(attr:generated)*.gen", "dir/new"],
+        &[".", ":(exclude,attr:generated)"],
+        &[":(exclude,attr:kind=code)"],
+        &[":(attr:builtin_objectmode=100755)"],
+        &[":(attr:-)"],
+    ];
+    for specs in specs {
+        for options in [&[][..], &["-n"], &["-u", "-v"], &["-N"]] {
+            compare_stage(&repo, "", &[options, &["--"], specs].concat());
+        }
+    }
+    compare_stage(&repo, "dir", &["-v", ":(attr:generated)."]);
+    repo.git(&["add", "-A"]);
+    for specs in &specs[..5] {
+        // `ink unstage` complains if nothing matches.
+        compare_unstage(&repo, "", specs);
+    }
+    compare_unstage(&repo, "", specs[8]);
+    repo.git(&["rm", "-r", "-q", "-f", "--cached", "dir"]);
+    compare_unstage(&repo, "", specs[0]);
+
+    // Git asks for the attributes of a directory without tracked files, and
+    // leaves it out.
+    repo.write("untracked/x.gen", "x");
+    let ours = repo.run(INK, &["stage", "-n", ":(attr:generated)untracked"], b"");
+    assert_eq!(text(&ours.stdout), "add 'untracked/x.gen'\n");
+    let exclude = ["stage", "-n", "untracked", ":(exclude,attr:generated)"];
+    let ours = repo.run(INK, &exclude, b"");
+    assert_eq!(text(&ours.stdout), "");
+}
+
+#[test]
 fn unstaging_what_is_not_there_changes_nothing() {
     let repo = changed_repo("unstage-missing");
     let before = state(&repo);

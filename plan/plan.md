@@ -184,7 +184,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `date` | `date` | most formats | `plan/object-name.md` |
 | Git | `ident` | `ident` | asking DNS for the domain | `plan/commit.md` |
 | Git | `hook` | `hook` | running hooks | `plan/commit.md` |
-| Git | `pathspec` | `pathspec` | `attr` magic, pathspecs from a file, sparse index | `plan/pathspec.md` |
+| Git | `pathspec` | `pathspec` | pathspecs from a file, a depth limit, sparse index | `plan/pathspec.md` |
 | Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
 | Git | `pkt-line`, `sub-process` | `pkt_line`, `filter` | everything that filters do not need | `plan/convert.md` |
 | Git | `diff-lib` | `stage` | everything but finding the files to stage | `plan/stage.md` |

@@ -1,10 +1,11 @@
 //! The magic at the start of a pathspec: `:(top,icase)` and `:/`.
 
 use super::PathspecError;
+use crate::attr::{Assignment, AttrState, is_valid_name};
 use crate::ctype::{is_glob_special, is_pathspec_magic};
 
 /// The `PATHSPEC_*` flags.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Magic {
     /// `top`, `/`: relative to the top of the work tree.
     pub top: bool,
@@ -19,6 +20,8 @@ pub struct Magic {
     /// `prefix:<n>`: how much of the path is the prefix. Git uses this to
     /// pass pathspecs to other commands.
     pub prefix_len: Option<usize>,
+    /// `attr:<states>`: what the attributes of the path must be.
+    pub attributes: Option<Vec<Assignment>>,
 }
 
 /// `struct pathspec_item`.
@@ -95,8 +98,15 @@ fn parse_long<'a>(spec: &[u8], rest: &'a [u8]) -> Result<(Magic, &'a [u8]), Path
             b"glob" => magic.glob = true,
             b"icase" => magic.icase = true,
             b"exclude" => magic.exclude = true,
+            // Git accepts it, and it does nothing.
+            b"attr" => {}
             name if name.starts_with(b"attr:") => {
-                return Err(PathspecError::Attributes { spec: spec.into() });
+                if magic.attributes.is_some() {
+                    let reason = "Only one 'attr:' specification is allowed.";
+                    return Err(bad(spec, reason.into()));
+                }
+                let states = parse_attributes(&name[b"attr:".len()..]);
+                magic.attributes = Some(states.map_err(|reason| bad(spec, reason))?);
             }
             name => {
                 let name_text = String::from_utf8_lossy(name);
@@ -117,6 +127,54 @@ fn parse_long<'a>(spec: &[u8], rest: &'a [u8]) -> Result<(Magic, &'a [u8]), Path
             }
         }
     }
+}
+
+/// `parse_pathspec_attr_match`: `text -diff !eol merge=union`. Fails with the
+/// reason.
+fn parse_attributes(text: &[u8]) -> Result<Vec<Assignment>, String> {
+    if text.is_empty() {
+        return Err("attr spec must not be empty".into());
+    }
+    let words = text.split(|&byte| byte == b' ');
+    let words = words.filter(|word| !word.is_empty());
+    let states = words.map(|word| {
+        let equals = word.iter().position(|&byte| byte == b'=');
+        let (name, state) = match (word, equals) {
+            ([b'!', name @ ..], _) => (name, AttrState::Unspecified),
+            ([b'-', name @ ..], _) => (name, AttrState::Unset),
+            (_, Some(at)) => {
+                let value = unescape_value(&word[at + 1..])?;
+                (&word[..at], AttrState::Value(value))
+            }
+            (_, None) => (word, AttrState::Set),
+        };
+        if !is_valid_name(name) {
+            let name = String::from_utf8_lossy(name);
+            return Err(format!("invalid attribute name {name}"));
+        }
+        Ok((name.into(), state))
+    });
+    states.collect()
+}
+
+/// `attr_value_unescape`.
+fn unescape_value(text: &[u8]) -> Result<Vec<u8>, String> {
+    let mut value = Vec::with_capacity(text.len());
+    let mut bytes = text.iter().copied();
+    while let Some(byte) = bytes.next() {
+        let byte = if byte == b'\\' {
+            let escaped = bytes.next();
+            escaped.ok_or("Escape character '\\' not allowed as last character in attr value")?
+        } else {
+            byte
+        };
+        if !byte.is_ascii_alphanumeric() && !b",-_".contains(&byte) {
+            let byte = byte.escape_ascii();
+            return Err(format!("cannot use '{byte}' for value matching"));
+        }
+        value.push(byte);
+    }
+    Ok(value)
 }
 
 /// `strcspn_escaped`: the bytes before the next `,` or `)` without a `\`.

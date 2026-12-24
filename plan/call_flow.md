@@ -42,7 +42,7 @@ the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `:(attr)` pathspecs, `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, running hooks, `-p` |
+| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, running hooks, `-p` |
 | `git reset -- <pathspec>` | everything for plain files, back to `HEAD` (Rust) | other trees than `HEAD` in `ink unstage`, sparse checkouts, running hooks, `-p`, `-N` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | walking several trees at once (`tree-walk`), `unpack-trees`, writing files (`entry`) and converting them |
@@ -124,7 +124,7 @@ blob in the index.
 ```text
 cmd_add                                         [bin] builtin/add.c
 ├─ repo_hold_locked_index                       repository.c → lockfile.c → tempfile.c  ported
-├─ parse_pathspec                               pathspec.c                   ported (refuses `attr`)
+├─ parse_pathspec                               pathspec.c                   ported
 ├─ repo_read_index_preload                      preload-index.c              ported (on one thread)
 │  └─ repo_read_index                           repository.c                 ported
 │     └─ read_index_from → do_read_index        read-cache.c                 ported
@@ -142,6 +142,7 @@ cmd_add                                         [bin] builtin/add.c
 │  └─ read_directory → treat_path               dir.c                        ported
 │     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          ported
 │     └─ match_pathspec                         dir.c, pathspec.c            ported
+│        └─ match_pathspec_attrs → git_check_attr pathspec.c, attr.c           ported (`:(attr)`, `attr::AttrFiles`)
 ├─ prune_directory                              [bin] → dir.c                ported (part of `dir::find_untracked`)
 ├─ find_pathspecs_matching_against_index        pathspec.c                   ported (`Pathspec::matches_entry`, `missing`)
 ├─ odb_transaction_begin                        odb/transaction.c            not needed (each object is stored at once)
@@ -209,7 +210,7 @@ touching the files. `ink unstage` does this; see `plan/stage.md`.
 
 ```text
 cmd_reset                                       [bin] builtin/reset.c        ported (only with pathspecs, only `HEAD`)
-├─ parse_args → parse_pathspec                  [bin] → pathspec.c           ported (refuses `attr`)
+├─ parse_args → parse_pathspec                  [bin] → pathspec.c           ported
 │  └─ verify_filename, verify_non_filename      setup.c                      not needed (`ink unstage` takes no tree)
 ├─ repo_get_oid("HEAD")                         object-name.c → refs.c       ported (`refs::resolve_ref`)
 ├─ repo_get_oid_treeish, repo_parse_tree_indirect object-name.c, tree.c      ported (`Names::peel`; `ink` reads the commit)
@@ -589,7 +590,7 @@ Resolve a tree, walk its entries, and print the ones that match.
 ```text
 cmd_ls_tree                                     [bin] builtin/ls-tree.c
 ├─ repo_get_oid_with_flags                      object-name.c                ported (as in git cat-file)
-├─ parse_pathspec                               pathspec.c                   ported (refuses `attr`)
+├─ parse_pathspec                               pathspec.c                   ported
 ├─ repo_parse_tree_indirect                     tree.c                       ported (`Names::peel`)
 │  └─ parse_object → peel commit to its tree    object.c → odb.c             ported (cat-file read path)
 │     └─ check_object_signature                 object-file.c, hash.c        partly (rehash and compare)

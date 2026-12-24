@@ -8,7 +8,8 @@ Status: **attributes, line endings and filters are ported, for storing files.
 (`Conversion::from_config`), and `open` gives them to the `Repository`
 (`with_conversion`).
 
-`Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`).
+`Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`), and
+`AttrFiles` looks up many without reading the files again.
 `Repository::hash_file` runs the filter and converts line endings
 (`inkwell::convert` and the private `filter` and `pkt_line`). A file is refused
 with `Unsupported` only if its own attributes ask for something that is not
@@ -18,6 +19,7 @@ ported.
 |---|---|
 | `git_check_attr`, `git_all_attrs` | `Repository::attributes`, `Attributes::get` and `iter` |
 | `ATTR_TRUE`, `ATTR_FALSE`, `ATTR_UNSET` | `AttrState` |
+| `struct attr_stack`, kept between paths | `AttrFiles` |
 | `parse_attr_line`, `prepare_attr_stack`, `collect_some_attrs` | private |
 | `core.autocrlf`, `core.eol`, `core.safecrlf` | `Conversion` |
 | `convert_attrs`, `convert_to_git`, `crlf_to_git`, `gather_stats` | private, used by `hash_file` |
@@ -40,8 +42,8 @@ ported.
   a failed filter. Git exits.
 - Programs get `GIT_DIR` and `GIT_WORK_TREE` only if they would not find the
   repository from the top of the work tree, and never `GIT_PREFIX`.
-- **Nothing is cached.** The attributes files are read again for each file that
-  is hashed, so a change to them is always noticed. `ink stage -n` takes 0.6 s
+- **Hashing caches nothing.** The attributes files are read again for each file
+  that is hashed, so a change to them is always noticed. `ink stage -n` takes 0.6 s
   for 10,000 new files, and `git add -n` 0.1 s.
 - **What is ignored is not reported**: attributes files that cannot be read or
   are symbolic links, and lines with a bad attribute name, a negative pattern,
@@ -50,7 +52,7 @@ ported.
   index.
 - `attr.tree` and `GIT_ATTR_SOURCE` are refused, and so are attributes in a
   directory that a sparse index has only as a whole.
-- `builtin_objectmode` is not known.
+- `builtin_objectmode` is only known in pathspecs (`plan/pathspec.md`).
 - Writing files (`crlf_to_worktree`) waits for `entry`.
 - `ink stage` has no `--renormalize`; the library does
   (`AddFileOptions::renormalize`).
@@ -63,8 +65,7 @@ ported.
 4. **`working-tree-encoding`**, which needs an encoding library that agrees
    with git's use of `iconv`.
 
-`:(attr)` pathspecs need only the lookup, so they can come at any time
-(`plan/pathspec.md`).
+`:(attr)` pathspecs need only the lookup, and are done (`plan/pathspec.md`).
 
 Cleaning (work tree to object) is enough for `git add`. Smudging (object to
 work tree) is needed when `entry` writes files, for `git switch` and

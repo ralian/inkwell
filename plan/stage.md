@@ -54,7 +54,6 @@ that was written at the same time as the index. `add_file` then reports
 - **Sparse checkouts** (`core.sparseCheckout`), since their patterns are not
   ported, and a sparse index.
 - **`core.ignoreCase`**, in `ink stage`.
-- **`:(attr)` pathspecs** (`plan/pathspec.md`).
 - **Files that need `ident`, another encoding, or a filter that is not
   configured** (`plan/convert.md`) and **submodules that are checked out**.
   `ink stage .` then fails and stages nothing, unless
@@ -70,6 +69,8 @@ that was written at the same time as the index. `add_file` then reports
   `git restore --staged` fails too.
 - After `ink unstage`, files that `ink stage` refuses can be listed as changed
   although they are not, since their contents cannot be compared.
+- `ink stage ':(attr:...)'` also stages new files in directories without tracked
+  files, which git leaves out (`plan/pathspec.md`).
 - `ink stage -v` prints nothing if a pathspec is wrong. Git can print
   `remove 'x'` first, and then fail without doing it.
 - Staging a resolved conflict does not record it for `git checkout -m`
