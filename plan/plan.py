@@ -350,6 +350,13 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     ),
     (
         "Git",
+        ("dir",),
+        "`dir`",
+        "untracked cache, modes of `git status` and `git clean`, `core.ignoreCase`",
+        "dir.md",
+    ),
+    (
+        "Git",
         ("commit", "tag", "tree-walk"),
         "`object`, `commit`",
         "pretty formats, signatures, walking several trees, pathspecs",

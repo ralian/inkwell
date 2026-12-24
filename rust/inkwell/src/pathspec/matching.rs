@@ -93,6 +93,33 @@ impl Pathspec {
         (!is_excluded).then_some(best)
     }
 
+    /// `simplify_away`: whether a path, or something in it, could match. This
+    /// can be true although nothing does.
+    ///
+    /// * `path`: the path, without a `/` at the end.
+    pub(crate) fn could_match(&self, path: &[u8]) -> bool {
+        let mut included = self.items.iter().filter(|item| !item.magic.exclude);
+        self.items.is_empty()
+            || included.any(|item| {
+                let len = item.literal_len.min(path.len());
+                item.is_same(&item.path[..len], &path[..len])
+            })
+    }
+
+    /// `exclude_matches_pathspec`: whether a pathspec names a path, or
+    /// something in it, without a wildcard. Unlike git, this leaves out
+    /// pathspecs that exclude paths.
+    ///
+    /// * `path`: the path, without a `/` at the end.
+    pub(crate) fn names(&self, path: &[u8]) -> bool {
+        let mut included = self.items.iter().filter(|item| !item.magic.exclude);
+        included.any(|item| {
+            let literal = &item.path[..item.literal_len];
+            let ends = matches!(literal.get(path.len()), None | Some(b'/'));
+            ends && item.starts_with(literal, path)
+        })
+    }
+
     /// The pathspecs, as they were given, that did not match anything. Those
     /// that exclude paths are left out.
     ///

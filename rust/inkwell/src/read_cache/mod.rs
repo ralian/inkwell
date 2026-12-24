@@ -33,10 +33,10 @@ use crate::statinfo::{
 use crate::verify_path::{PathProtection, verify_path};
 
 pub use disk::{ReadOptions, WriteOptions};
-pub(crate) use worktree::worktree_path;
 pub use worktree::{
     AddFileOptions, AddOutcome, IssueKind, MatchOptions, RefreshIssue, RefreshOptions,
 };
+pub(crate) use worktree::{LeadingDirs, worktree_path};
 
 /// `CE_STAGEMASK`: the merge stage within [`CacheEntry::flags`].
 pub const CE_STAGEMASK: u32 = 0x3000;

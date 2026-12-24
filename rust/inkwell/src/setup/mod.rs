@@ -25,6 +25,7 @@ use crate::repository::Repository;
 use crate::tempfile::fs;
 
 pub use format::RepositoryFormat;
+pub(crate) use git_dir::is_nonbare_repository;
 use git_dir::{common_dir, head_branch, is_git_directory, read_gitfile};
 
 /// Variables that change where a repository has its data or attributes in

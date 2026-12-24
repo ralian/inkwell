@@ -24,6 +24,9 @@ pub struct ConfigEnv {
     /// The user's attributes file, unless `core.attributesFile` names
     /// another. It may not exist.
     pub global_attributes: Option<PathBuf>,
+    /// The user's ignore file, unless `core.excludesFile` names another. It
+    /// may not exist.
+    pub global_ignore: Option<PathBuf>,
     /// The home directory, for paths that start with `~/`.
     pub home: Option<PathBuf>,
     /// The name of this computer, for `includeIf.hostname:`.
@@ -66,6 +69,7 @@ impl ConfigEnv {
         let xdg = path("XDG_CONFIG_HOME").filter(|dir| !dir.as_os_str().is_empty());
         let xdg = xdg.or_else(|| Some(home.as_ref()?.join(".config")));
         let global_attributes = xdg.as_ref().map(|dir| dir.join("git/attributes"));
+        let global_ignore = xdg.as_ref().map(|dir| dir.join("git/ignore"));
         let global = match path("GIT_CONFIG_GLOBAL") {
             Some(file) => vec![file],
             None => {
@@ -98,6 +102,7 @@ impl ConfigEnv {
             overrides,
             system_attributes: system_attributes.filter(|_| !no_system_attributes),
             global_attributes,
+            global_ignore,
             home,
             hostname: hostname(),
         })

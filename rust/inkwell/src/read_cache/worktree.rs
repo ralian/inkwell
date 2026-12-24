@@ -138,7 +138,7 @@ enum Refreshed {
 /// `has_symlink_leading_path` from `symlinks.c`, remembering the last
 /// directory found to be real.
 #[derive(Default)]
-struct LeadingDirs {
+pub(crate) struct LeadingDirs {
     real: Vec<u8>,
 }
 
@@ -146,7 +146,7 @@ struct LeadingDirs {
 impl LeadingDirs {
     /// Whether a leading directory of `name` is a symbolic link, so that
     /// the file is not really in the work tree.
-    async fn has_symlink(&mut self, root: &Path, name: &[u8]) -> bool {
+    pub(crate) async fn has_symlink(&mut self, root: &Path, name: &[u8]) -> bool {
         let Some(dir_len) = name.iter().rposition(|&c| c == b'/') else {
             return false;
         };

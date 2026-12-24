@@ -29,11 +29,11 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-`ink commit` works from end to end (`plan/commit.md`). No other command does, because walking directories, formatting and printing are not ported. What works is the part of each command between them:
+`ink commit` works from end to end (`plan/commit.md`). No other command does, because formatting, printing and the commands themselves are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | adding files by exact path, matching pathspecs, writing blobs and the index (Rust) | walking directories, `.gitignore`, `convert` and `attr` |
+| `git add` | finding untracked files by pathspec, with `.gitignore`; adding files by exact path; writing blobs and the index (Rust) | the command itself, `convert` and `attr` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
@@ -91,11 +91,11 @@ cmd_add                                         [bin] builtin/add.c
 │           ├─ cache_tree_read  (TREE)          cache-tree.c                 ported
 │           ├─ read_untracked_extension (UNTR)  dir.c                        partly (kept as bytes; ewah ported)
 │           └─ read_link_extension (link)       split-index.c                refused (split index)
-├─ fill_directory                               dir.c
-│  └─ read_directory → treat_path               dir.c
-│     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          wildmatch ported
+├─ fill_directory                               dir.c                        ported (without the untracked cache)
+│  └─ read_directory → treat_path               dir.c                        ported
+│     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          ported
 │     └─ match_pathspec                         dir.c, pathspec.c            ported
-├─ prune_directory                              [bin]
+├─ prune_directory                              [bin]                        ported
 ├─ refresh_index                                read-cache.c                 ported
 │  └─ refresh_cache_ent → ie_match_stat         read-cache.c, statinfo.c     ported
 ├─ odb_transaction_begin                        odb/transaction.c

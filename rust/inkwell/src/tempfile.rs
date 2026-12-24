@@ -361,6 +361,14 @@ pub(crate) mod fs {
             .collect()
     }
 
+    /// The names and types of the entries of a directory. Symbolic links are
+    /// not followed.
+    pub fn entries(dir: &Path) -> io::Result<Vec<(OsString, std::fs::FileType)>> {
+        std::fs::read_dir(dir)?
+            .map(|entry| entry.and_then(|entry| Ok((entry.file_name(), entry.file_type()?))))
+            .collect()
+    }
+
     /// Opens `path` for reading, for blocking use such as mapping it.
     pub fn open_std(path: &Path) -> io::Result<std::fs::File> {
         File::open(path)
@@ -484,6 +492,17 @@ pub(crate) mod fs {
             names.push(entry.file_name());
         }
         Ok(names)
+    }
+
+    /// The names and types of the entries of a directory. Symbolic links are
+    /// not followed.
+    pub async fn entries(dir: &Path) -> io::Result<Vec<(OsString, std::fs::FileType)>> {
+        let mut entries = tokio::fs::read_dir(dir).await?;
+        let mut found = Vec::new();
+        while let Some(entry) = entries.next_entry().await? {
+            found.push((entry.file_name(), entry.file_type().await?));
+        }
+        Ok(found)
     }
 
     /// Opens `path` for reading, for blocking use such as mapping it.

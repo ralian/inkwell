@@ -12,6 +12,8 @@ use crate::tempfile::fs;
 /// The longest `.git` file that `read_gitfile_raw` accepts.
 const MAX_GITFILE: u64 = 1 << 20;
 
+const UNREADABLE: &str = "error reading the .git file";
+
 /// `read_gitfile_gently`: the git directory that a file named `.git` leads
 /// to. `None` if there is no such file, or if it is a directory.
 #[maybe_async::maybe_async]
@@ -36,7 +38,7 @@ pub async fn read_gitfile(path: &Path) -> Result<Option<PathBuf>, SetupError> {
         return Err(bad("too large to be a .git file"));
     }
     let text = fs::read(path).await;
-    let text = text.map_err(|_| bad("error reading the .git file"))?;
+    let text = text.map_err(|_| bad(UNREADABLE))?;
     let target = text.strip_prefix(b"gitdir: ");
     let target = trim_lines(target.ok_or_else(|| bad("invalid gitfile format"))?);
     if target.is_empty() {
@@ -82,6 +84,19 @@ pub async fn is_git_directory(dir: &Path) -> bool {
     // The `.` can only be found by someone who may use the directory.
     fs::metadata(&common.join("objects/.")).await.is_ok()
         && fs::metadata(&common.join("refs/.")).await.is_ok()
+}
+
+/// `is_nonbare_repository_dir`: whether a directory is the work tree of a
+/// repository. If its `.git` file cannot be read, it is taken for one.
+#[maybe_async::maybe_async]
+pub async fn is_nonbare_repository(dir: &Path) -> bool {
+    let dot_git = dir.join(".git");
+    match read_gitfile(&dot_git).await {
+        Ok(Some(_)) => true,
+        Ok(None) => is_git_directory(&dot_git).await,
+        Err(SetupError::GitFile { reason, .. }) => reason == UNREADABLE,
+        Err(_) => false,
+    }
 }
 
 /// What `HEAD` contains.
