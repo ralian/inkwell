@@ -3,8 +3,10 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+#[cfg(unix)]
+use super::path_from_bytes;
 use super::text::{canonical_key, parse_parameters};
-use super::{ConfigEntry, ReadConfigError, path_from_bytes, path_to_bytes};
+use super::{ConfigEntry, ReadConfigError, path_to_bytes};
 use crate::parse;
 
 /// The files and settings outside the repository.

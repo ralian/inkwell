@@ -113,6 +113,8 @@ pub struct IndexConfig {
     pub allow_null_oid: bool,
 }
 
+// Unix defaults for these flags are not the type's derived defaults.
+#[cfg_attr(not(unix), allow(clippy::derivable_impls))]
 impl Default for IndexConfig {
     fn default() -> Self {
         Self {
