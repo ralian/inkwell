@@ -352,7 +352,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("attr", "convert"),
         "`attr`, `convert`",
-        "filters, `ident`, encodings, writing files",
+        "`ident`, encodings, writing files",
         "convert.md",
     ),
     (

@@ -23,8 +23,8 @@ use crate::common::{parse_pathspec, refuse_hook, refuse_sparse_checkout};
 
 /// Put changes into the index, for the next commit.
 ///
-/// Removed files are staged too. Files that need a filter, `ident` or another
-/// encoding, and submodules that are checked out, are not supported.
+/// Removed files are staged too. Files that need `ident` or another encoding, and
+/// submodules that are checked out, are not supported.
 #[derive(clap::Args)]
 pub struct Args {
     /// What to stage: files, directories or patterns
@@ -212,6 +212,10 @@ impl Stager<'_> {
                         "warning: in the working copy of '{path}', {old} will be replaced by \
                          {new} the next time Git touches it"
                     );
+                }
+                if let Some(reason) = added.filter_error {
+                    let path = String::from_utf8_lossy(path);
+                    eprintln!("warning: '{path}' is staged without its filter: {reason}");
                 }
                 if added.outcome == AddOutcome::Added {
                     self.report("add", path);

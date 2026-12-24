@@ -1,15 +1,18 @@
 //! How the contents of a file change when it is stored, from `convert.c`.
 //!
-//! Line endings are converted as git does. Files that need a filter, `ident`
-//! or another encoding are refused, instead of being stored differently than
-//! git would. See `plan/convert.md`.
+//! Files go through their filter, and line endings are converted, as git does.
+//! Files that need `ident` or another encoding, or a filter that is not
+//! configured, are refused. See `plan/convert.md`.
 
-use std::borrow::Cow;
+use std::collections::HashMap;
 use std::io;
 use std::path::PathBuf;
 
+pub use crate::filter::FilterDriver;
+
 use crate::attr::{AttrState, Attributes};
-use crate::config::{Config, ConfigEnv, ConfigError};
+use crate::config::{Config, ConfigEnv, ConfigError, split_key};
+use crate::filter::{FilterRunner, Filtered};
 use crate::odb::ObjectStore;
 use crate::parse;
 use crate::read_cache::IndexState;
@@ -71,6 +74,9 @@ pub struct Conversion {
     /// `attr.tree`: a tree that the attributes come from. This is not
     /// supported.
     pub attributes_tree: Option<Vec<u8>>,
+    /// `filter.<name>`, by name. **These are programs that storing a file
+    /// runs.** A file whose filter is not here is refused.
+    pub filters: HashMap<Vec<u8>, FilterDriver>,
 }
 
 /// How storing a file and checking it out again changes its line endings.
@@ -105,9 +111,9 @@ pub(crate) enum Purpose {
     Renormalize,
 }
 
-/// What `convert_to_git` makes of a file.
-pub(crate) struct Converted<'a> {
-    pub data: Cow<'a, [u8]>,
+/// What `crlf_to_git` makes of a file.
+pub(crate) struct Converted {
+    pub data: Vec<u8>,
     pub eol_change: Option<EolChange>,
 }
 
@@ -144,6 +150,7 @@ impl Conversion {
             )?,
             attributes_files: env.system_attributes.iter().cloned().chain(user).collect(),
             attributes_tree: config.string("attr.tree")?.map(<[u8]>::to_vec),
+            filters: read_filters(config)?,
         })
     }
 
@@ -184,38 +191,83 @@ impl Conversion {
         }
     }
 
-    /// `convert_to_git`: the contents that are stored for a file.
+    /// The first part of `convert_to_git`: run the file's filter. Returns the
+    /// filtered contents, or the old ones with the reason, if the filter
+    /// failed but is optional.
     ///
     /// * `path`: the path of the file.
     /// * `data`: its contents.
+    /// * `attributes`: its attributes.
+    /// * `runner`: runs the filter.
+    ///
+    /// Fails if the filter is not configured or does not start, or is
+    /// required and fails, and with [`io::ErrorKind::Unsupported`] if the file needs a conversion that
+    /// is not ported.
+    #[maybe_async::maybe_async]
+    pub(crate) async fn clean(
+        &self,
+        path: &[u8],
+        data: Vec<u8>,
+        attributes: &Attributes,
+        runner: &FilterRunner,
+    ) -> io::Result<(Vec<u8>, Option<String>)> {
+        check_ported(path, attributes)?;
+        let AttrState::Value(name) = attributes.get("filter") else {
+            return Ok((data, None));
+        };
+        let shown = String::from_utf8_lossy;
+        let driver = self.filters.get(name);
+        let driver = driver.filter(|driver| driver.is_configured());
+        // Git stores the file as it is, which commits what the filter should
+        // have kept out.
+        let driver = driver.ok_or_else(|| {
+            let (path, name) = (shown(path), shown(name));
+            let message = format!("'{path}' needs the filter '{name}', which is not configured");
+            io::Error::new(io::ErrorKind::InvalidInput, message)
+        })?;
+        match runner.clean(driver, path, data).await? {
+            Filtered::Done(data) => Ok((data, None)),
+            Filtered::Unchanged(_, reason) if driver.required => {
+                let (path, name) = (shown(path), shown(name));
+                let reason = reason.map(|reason| format!(": {reason}"));
+                let reason = reason.unwrap_or_default();
+                let message = format!("{path}: clean filter '{name}' failed{reason}");
+                Err(io::Error::other(message))
+            }
+            Filtered::Unchanged(data, reason) => Ok((data, reason)),
+        }
+    }
+
+    /// `crlf_to_git`: the contents that are stored for a file.
+    ///
+    /// * `path`: the path of the file.
+    /// * `data`: its contents, after [`Self::clean`].
     /// * `attributes`: its attributes.
     /// * `purpose`: what the result is for.
     /// * `store`: the object store.
     /// * `index`: the index, whose blob at `path` can matter.
     ///
-    /// Fails with [`io::ErrorKind::Unsupported`] if the file needs a
-    /// conversion that is not ported.
+    /// Fails if `core.safecrlf` does not allow the change.
     #[maybe_async::maybe_async]
-    pub(crate) async fn convert_to_git<'a>(
+    pub(crate) async fn crlf_to_git(
         &self,
         path: &[u8],
-        data: &'a [u8],
+        data: Vec<u8>,
         attributes: &Attributes,
         purpose: Purpose,
         store: &impl ObjectStore,
         index: &IndexState,
-    ) -> io::Result<Converted<'a>> {
-        check_ported(path, attributes)?;
+    ) -> io::Result<Converted> {
         let action = self.crlf_action(attributes);
         let mut converted = Converted {
-            data: data.into(),
+            data,
             eol_change: None,
         };
         let eol = match action {
             CrlfAction::Keep => return Ok(converted),
             CrlfAction::Text(eol) | CrlfAction::Auto(eol) => eol,
         };
-        let stats = TextStats::gather(data);
+        let stats = TextStats::gather(&converted.data);
         let is_auto = matches!(action, CrlfAction::Auto(_));
         if is_auto && stats.is_binary() {
             return Ok(converted);
@@ -240,10 +292,11 @@ impl Conversion {
             }
         }
         if to_lf {
+            let data = &converted.data;
             let next = data.iter().skip(1).map(Some).chain([None]);
             let bytes = data.iter().zip(next);
             let bytes = bytes.filter(|&(&byte, next)| byte != b'\r' || next != Some(&b'\n'));
-            converted.data = bytes.map(|(&byte, _)| byte).collect::<Vec<_>>().into();
+            converted.data = bytes.map(|(&byte, _)| byte).collect();
         }
         Ok(converted)
     }
@@ -334,12 +387,6 @@ impl TextStats {
 fn check_ported(path: &[u8], attributes: &Attributes) -> io::Result<()> {
     let path = String::from_utf8_lossy(path);
     let text = String::from_utf8_lossy;
-    if let AttrState::Value(filter) = attributes.get("filter") {
-        let filter = text(filter);
-        return Err(unsupported(format!(
-            "'{path}' needs the filter '{filter}', and filters are not supported"
-        )));
-    }
     if *attributes.get("ident") == AttrState::Set {
         return Err(unsupported(format!(
             "'{path}' has the attribute 'ident', which is not supported"
@@ -364,6 +411,37 @@ fn check_ported(path: &[u8], attributes: &Attributes) -> io::Result<()> {
 /// `is_encoding_utf8`.
 fn is_utf8(encoding: &[u8]) -> bool {
     encoding.eq_ignore_ascii_case(b"UTF-8") || encoding.eq_ignore_ascii_case(b"UTF8")
+}
+
+/// `read_convert_config`
+fn read_filters(config: &Config) -> Result<HashMap<Vec<u8>, FilterDriver>, ConfigError> {
+    let mut filters: HashMap<_, FilterDriver> = HashMap::new();
+    for (key, value) in config.entries() {
+        let Some((section, Some(name), variable)) = split_key(key) else {
+            continue;
+        };
+        if section != b"filter" {
+            continue;
+        }
+        let error = |reason| ConfigError {
+            key: key.clone(),
+            reason,
+        };
+        let driver = filters.entry(name.to_vec()).or_default();
+        let value = value.as_deref();
+        let command = || value.map(<[u8]>::to_vec).ok_or("the value is missing");
+        match &variable[..] {
+            b"clean" => driver.clean = Some(command().map_err(error)?),
+            b"smudge" => driver.smudge = Some(command().map_err(error)?),
+            b"process" => driver.process = Some(command().map_err(error)?),
+            b"required" => {
+                let required = parse::maybe_bool(value).ok_or("must be a boolean");
+                driver.required = required.map_err(error)?;
+            }
+            _ => {}
+        }
+    }
+    Ok(filters)
 }
 
 /// A setting that is a boolean or a word.

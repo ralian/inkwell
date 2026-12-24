@@ -1,13 +1,14 @@
 # Conversion: `attr`, `convert` and filters
 
-Status: **attributes and line endings are ported. Filters, `ident` and other
-encodings are not.** Filters, and Git LFS in particular, are wanted soon, so
-they come next.
+Status: **attributes, line endings and filters are ported, for storing files.
+`ident`, other encodings and writing files are not.** Git LFS works with
+`ink stage`.
 
-`Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`), and
-`Repository::hash_file` converts line endings (`inkwell::convert`, from
-`convert.c`). A file is refused with `Unsupported` only if its own attributes
-ask for something that is not ported.
+`Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`).
+`Repository::hash_file` runs the filter and converts line endings
+(`inkwell::convert` and the private `filter` and `pkt_line`). A file is refused
+with `Unsupported` only if its own attributes ask for something that is not
+ported.
 
 | Git | Rust |
 |---|---|
@@ -16,10 +17,25 @@ ask for something that is not ported.
 | `parse_attr_line`, `prepare_attr_stack`, `collect_some_attrs` | private |
 | `core.autocrlf`, `core.eol`, `core.safecrlf` | `Conversion` |
 | `convert_attrs`, `convert_to_git`, `crlf_to_git`, `gather_stats` | private, used by `hash_file` |
+| `struct convert_driver`, `filter.<name>.*` | `FilterDriver`, `Conversion::filters` |
+| `apply_filter`, `subprocess_start`, `packet_read` | private, used by `hash_file` |
+| "external filter failed" | `HashedFile::filter_error`, `AddedFile::filter_error` |
 | the warnings of `core.safecrlf` | `HashedFile::eol_change`, `AddedFile::eol_change` |
 
 ## Differences from git
 
+- **A file whose filter is not configured is refused.** Git stores it
+  unchanged, so without LFS installed it commits the large file itself, which is
+  hard to undo. A filter counts as configured if it has a `clean`, `smudge` or
+  `process` setting, even an empty one, so `filter.<name>.clean=` is the way to
+  store files unchanged on purpose.
+- **A `process` program that ends before it answers is an error**, as in git
+  2.53. The newer source in `git/` stores the file unchanged if the filter is
+  optional.
+- A `process` program that sends a bad packet or an unknown capability counts as
+  a failed filter. Git exits.
+- Programs get `GIT_DIR` and `GIT_WORK_TREE` only if they would not find the
+  repository from the top of the work tree, and never `GIT_PREFIX`.
 - **Nothing is cached.** The attributes files are read again for each file that
   is hashed, so a change to them is always noticed. `ink stage -n` takes 0.6 s
   for 10,000 new files, and `git add -n` 0.1 s.
@@ -38,8 +54,7 @@ ask for something that is not ported.
 ## Order
 
 1. **`attr` and line endings**: done.
-2. **Filters**: `filter.<name>.clean` and `.smudge`, which run once per file,
-   then `filter.<name>.process`, which Git LFS uses.
+2. **Filters**: cleaning is done. Smudging comes with `entry`.
 3. **`ident`**.
 4. **`working-tree-encoding`**, which needs an encoding library that agrees
    with git's use of `iconv`.
@@ -48,43 +63,25 @@ Cleaning (work tree to object) is enough for `git add`. Smudging (object to
 work tree) is needed when `entry` writes files, for `git switch` and
 `git clone`.
 
-## What filters need
+## How filters run
 
-| Component | For |
-|---|---|
-| `run-command` | starting a command through the shell, with pipes |
-| `pkt-line` | the packets of the `process` protocol; the transport needs it too |
-| `sub-process` | the handshake, and keeping the process for later files |
-
-- **One command per file.** The contents go to its standard input and the
-  result comes from its standard output. Both must be served at the same time,
-  or large files block. `%f` in the command is the quoted path.
+- **One command per file** (`clean`). The contents go to its standard input
+  while its output is read. `%f` in the command is the quoted path.
 - **`process`** is one program for all files (protocol `git-filter-client`,
-  version 2). If it is set, `clean` and `smudge` are not used. Its
-  capabilities are `clean`, `smudge` and `delay`.
-- **`delay`** lets the program answer later, so that LFS can download several
-  files at once. It is only for checkout and can come last; without it, files
-  are fetched one at a time.
-- **Failures.** If a filter fails, git uses the contents unfiltered, unless
-  `filter.<name>.required` is set. A program that answers `abort` is not asked
-  again for that capability. One that breaks the protocol is restarted for the
-  next file.
-
-## Changes to what exists
-
-- **Filter processes need an owner.** Git keeps them in a global table until
-  it exits. Here a value should own them, so that dropping it stops them.
-- **The caller passes the filter settings**, as it does all configuration.
-  `Repository` reads no configuration, so no program runs unless the caller
-  named it.
-- `run-command` has to work in the `sync` and `async` builds.
-
-## Not decided
-
-A file can name a filter that is not configured, for example in an LFS
-repository when LFS is not installed. Git then stores the file unchanged,
-which commits the large file itself. The choices are to do the same or to
-return an error. Until this is decided, such files stay refused.
+  version 2). If it is set, `clean` and `smudge` are not used. A program that
+  answers `abort` is not asked again. One that breaks the protocol is killed,
+  and started again for the next file.
+- **`Repository` owns the programs.** Dropping it closes their input and waits
+  for them to end.
+- **No program runs unless the caller passed it** in `Conversion::filters`.
+  `Discovered::open` passes those of the configuration.
+- **Failures.** If an optional filter fails, the file is stored unfiltered and
+  `filter_error` has the reason, which `ink stage` prints. If
+  `filter.<name>.required` is set, as Git LFS does, it is an error.
+- **Filters block**, one at a time. The `async` build runs them on a thread for
+  blocking work (`spawn_blocking`).
+- **`delay`** lets a program answer later, so that LFS can download several
+  files at once. It is only for writing files, and is offered but never used.
 
 ## Tests
 
@@ -93,7 +90,8 @@ many lines and for every place that a file can be in. It compares the stored
 blobs and the warnings with `git add`, for combinations of attributes, settings
 and contents, over new files and over blobs that have CRLF.
 
-For filters, compare the stored objects and the files written with the installed `git`, for
-the same attributes and settings. `git/t/helper/test-rot13-filter.c` is git's
-own test filter for the `process` protocol. Git LFS itself is not installed on
-the development machine, and should be tried before calling this done.
+`rust/inkwell/tests/filter.rs` compares the blobs that `git add` stores for
+commands that work, fail or do nothing, and for `tests/filter.py`, a `process`
+program that can misbehave. That program's log shows that it is started and
+asked as by git. Git LFS 3.7.1 was tried by hand: `ink stage` gives the same
+index as `git add`.

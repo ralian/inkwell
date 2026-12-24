@@ -169,13 +169,16 @@ pub trait IndexRepository: ObjectStore {
 }
 
 /// What [`IndexRepository::hash_file`] found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HashedFile {
     /// The blob.
     pub oid: ObjectId,
     /// How the file's line endings would change if it were checked out again,
     /// if it was stored and `core.safecrlf` is `warn`. Git prints a warning.
     pub eol_change: Option<EolChange>,
+    /// Why the file's filter failed. The blob then has the contents without
+    /// it, as `filter.<name>.required` is not set.
+    pub filter_error: Option<String>,
 }
 
 impl From<ObjectId> for HashedFile {
@@ -183,6 +186,7 @@ impl From<ObjectId> for HashedFile {
         Self {
             oid,
             eol_change: None,
+            filter_error: None,
         }
     }
 }

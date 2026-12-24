@@ -42,13 +42,14 @@ The index can only be used through names such as `:path`.
     a symbolic ref that leads to a branch.
   - Git also parses the object and verifies its ID. `Repository` does neither.
   - `repo.refs()` gives the ref store itself, which checks no objects.
-- **Only line endings are converted**; see `plan/convert.md`. `hash_file` fails
-  with `Unsupported` for a file that needs a filter, `ident` or another
-  encoding. `refresh` then reports it as needing an update if its stat data
-  changed, since it cannot compare the contents.
+- **`ident` and encodings are not converted**; see `plan/convert.md`. `hash_file`
+  fails with `Unsupported` for a file that needs them, and also refuses one
+  whose filter is not configured. `refresh` then reports it as needing an update
+  if its stat data changed, since it cannot compare the contents.
+- **Hashing can run programs**: the filters that `with_conversion` was given.
 - **Settings need `with_conversion`**: `core.autocrlf`, `core.eol`,
-  `core.safecrlf`, and the attributes files of the user and the system.
-  `Discovered::open` calls it with those of the configuration. A `Repository`
+  `core.safecrlf`, the filters, and the attributes files of the user and the
+  system. `Discovered::open` calls it with those of the configuration. A `Repository`
   that is opened with paths does not notice them, and can store other contents
   than git.
 - **Submodules.** One with a `.git` cannot be added, and `refresh` reports it
@@ -72,7 +73,7 @@ The index can only be used through names such as `:path`.
 | `odb` reads | replaced objects, promisor remotes, the multi-pack index, the delta base cache | `plan/odb.md` |
 | `odb` writes | shared permissions, compression and `fsync` settings, compatibility IDs, transactions, streaming | `plan/odb.md` |
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
-| `attr`, `convert` | line endings, filters with Git LFS, `ident`, encodings | `plan/convert.md` |
+| `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
 
 What to do next is decided by the workflows; see "What works today" in
 `plan/call_flow.md`. Of the gaps above, SHA1DC and signal cleanup are the ones

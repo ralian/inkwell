@@ -11,6 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::convert::{Conversion, Purpose};
+use crate::filter::FilterRunner;
 use crate::hash::{HashAlgo, ObjectId};
 use crate::lockfile::LockRepository;
 use crate::odb::{FileStore, ObjectStore, ObjectType, OidPrefix, hash_object};
@@ -81,13 +82,17 @@ use crate::tempfile::{SharedRepository, fs};
 ///   must exist, and `HEAD` and branches need a commit. Contents are not
 ///   checked against the ID. Updates made directly on [`Self::refs`] skip
 ///   these checks.
-/// - **Only line endings are converted.** Hashing a file whose attributes ask
-///   for a filter, `ident` or another encoding fails with
-///   [`io::ErrorKind::Unsupported`].
+/// - **`ident` and encodings are not supported.** Hashing a file whose
+///   attributes ask for one fails with [`io::ErrorKind::Unsupported`]. A file
+///   whose filter is not configured is refused too, unlike in git.
+/// - **Filters are programs, and hashing a file can run them.** Only those that
+///   the caller passes are run. A `filter.<name>.process` keeps running until
+///   the repository is dropped, which waits for its end.
 /// - **Settings that convert files must be passed** to
 ///   [`Repository::with_conversion`]: `core.autocrlf`, `core.eol`,
-///   `core.safecrlf` and the attributes files of the user and the system. Without it they are not noticed, and the
-///   stored contents can differ from git's.
+///   `core.safecrlf`, the filters, and the attributes files of the user and
+///   the system. Without it they are not noticed, and the stored contents can
+///   differ from git's.
 ///   [`Discovered::open`](crate::setup::Discovered::open) does this.
 /// - **Submodules with a repository are not supported.** Adding one fails
 ///   with [`io::ErrorKind::Unsupported`], and refreshing reports it as
@@ -102,6 +107,7 @@ pub struct Repository<O = FileStore, R = FileRefStore> {
     worktree: PathBuf,
     config: IndexConfig,
     conversion: Conversion,
+    filters: FilterRunner,
 }
 
 impl Repository {
@@ -158,12 +164,14 @@ impl<O: ObjectStore, R: RefStore> Repository<O, R> {
             ));
         }
         let git_dir = fs::canonicalize(git_dir).await?;
+        let worktree = fs::canonicalize(worktree).await?;
         Ok(Self {
             objects,
             refs,
             index_file: git_dir.join("index"),
+            filters: FilterRunner::new(git_dir.clone(), worktree.clone()),
             git_dir,
-            worktree: fs::canonicalize(worktree).await?,
+            worktree,
             config,
             conversion: Conversion::default(),
         })
@@ -350,7 +358,7 @@ impl<O: ObjectStore, R: RefStore> IndexRepository for Repository<O, R> {
         &self.worktree
     }
 
-    /// Reads the whole file into memory. Fails with
+    /// Reads the whole file into memory, and runs its filter. Fails with
     /// [`io::ErrorKind::Unsupported`] if it needs a conversion that is not
     /// ported.
     async fn hash_file(
@@ -371,10 +379,11 @@ impl<O: ObjectStore, R: RefStore> IndexRepository for Repository<O, R> {
             } => Purpose::Store,
             _ => Purpose::Hash,
         };
-        let converted = self
-            .conversion
-            .convert_to_git(path, &data, &attributes, purpose, self, index)
-            .await?;
+        let conversion = &self.conversion;
+        let cleaned = conversion.clean(path, data, &attributes, &self.filters);
+        let (data, filter_error) = cleaned.await?;
+        let converted = conversion.crlf_to_git(path, data, &attributes, purpose, self, index);
+        let converted = converted.await?;
         let oid = if options.write_object {
             self.write_object(ObjectType::Blob, &converted.data).await?
         } else {
@@ -383,6 +392,7 @@ impl<O: ObjectStore, R: RefStore> IndexRepository for Repository<O, R> {
         Ok(HashedFile {
             oid,
             eol_change: converted.eol_change,
+            filter_error,
         })
     }
 

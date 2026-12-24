@@ -183,7 +183,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `ident` | `ident` | asking DNS for the domain | `plan/commit.md` |
 | Git | `hook` | `hook` | running hooks | `plan/commit.md` |
 | Git | `pathspec` | `pathspec` | `attr` magic, pathspecs from a file, sparse index | `plan/pathspec.md` |
-| Git | `attr`, `convert` | `attr`, `convert` | filters, `ident`, encodings, writing files | `plan/convert.md` |
+| Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
 | Git | `dir` | `dir` | untracked cache, modes of `git status` and `git clean`, `core.ignoreCase` | `plan/dir.md` |
 | Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, walking several trees, pathspecs | `plan/object-name.md` |
 | Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |

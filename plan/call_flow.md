@@ -33,13 +33,13 @@ The last column shows what `rust/inkwell` has:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes and line endings (Rust) | filters, `ident` and encodings, submodules that are checked out, sparse checkouts, `-p` |
+| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `-p` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
-| `git hash-object -w` | bytes of any type; files as blobs, with line endings converted (Rust) | filters, `ident` and encodings, checking the syntax of trees, commits and tags, streaming |
+| `git hash-object -w` | bytes of any type; files as blobs, with line endings and filters applied (Rust) | `ident` and encodings, checking the syntax of trees, commits and tags, streaming |
 | `git ls-tree` | the tree's raw contents by any name; its entries (Rust) | recursion, matching pathspecs with trees, printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
 | `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist, peeling tags, short IDs | matching patterns, printing |
@@ -69,8 +69,6 @@ What unblocks the most, in order:
 - **`tree-walk`, `tree` and `commit`**: parsing is done (`object`). Walking
   several trees at once and formatting commits remain. They finish `ls-tree`
   and `cat-file`, and `unpack-trees` needs them.
-- **Filters in `convert`** (`plan/convert.md`) make `add` and `hash-object` work
-  in repositories with Git LFS. Attributes and line endings are done.
 
 ## `git add <pathspec>`
 
@@ -104,9 +102,9 @@ cmd_add                                         [bin] builtin/add.c
 │  └─ add_file_to_index → add_to_index          read-cache.c                 ported
 │     ├─ lstat, fill_stat_cache_info            statinfo.c                   ported
 │     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    ported (without core.ignoreCase)
-│     ├─ index_path → index_fd → index_core     object-file.c                partly (refuses files with filters)
+│     ├─ index_path → index_fd → index_core     object-file.c                partly (refuses `ident` and encodings)
 │     │  └─ index_mem
-│     │     ├─ convert_to_git (crlf, filters)   convert.c, attr.c            partly (attributes and line endings)
+│     │     ├─ convert_to_git (crlf, filters)   convert.c, attr.c            partly (without `ident` and encodings)
 │     │     └─ odb_write_object_ext             odb.c                        ported
 │     │        ├─ hash_object_file              object-file.c, hash.c        ported (sha1 / sha2 crates)
 │     │        ├─ odb_freshen_object            odb.c                        ported (already stored: touch mtime)
@@ -446,10 +444,10 @@ cmd_hash_object                                 [bin] builtin/hash-object.c
 ├─ prefix_filename                              abspath.c
 └─ hash_object → hash_fd  (--stdin-paths: per line, strbuf_getline)
    └─ index_fd(INDEX_WRITE_OBJECT | INDEX_FORMAT_CHECK)   object-file.c      partly (blobs only)
-      ├─ filtered  → index_stream_convert_blob  convert.c                    (clean filter)
+      ├─ filtered  → index_stream_convert_blob  convert.c                    partly (reads the whole file)
       ├─ not a regular file (stdin pipe) → index_pipe
-      ├─ small or converted → index_core → index_mem                         partly (without filters)
-      │  ├─ convert_to_git  (unless --no-filters)        convert.c, attr.c   partly (attributes and line endings)
+      ├─ small or converted → index_core → index_mem                         partly (as in git add)
+      │  ├─ convert_to_git  (unless --no-filters)        convert.c, attr.c   partly (without `ident` and encodings)
       │  ├─ INDEX_FORMAT_CHECK  (non-blob, unless --literally)
       │  │  └─ fsck_buffer                      fsck.c                       (verify tree/commit/tag syntax)
       │  └─ odb_write_object_ext                odb.c                        ported (as in git add)
@@ -666,15 +664,9 @@ Decided for the next components:
 - **Parsed objects are owned values**, and each history walk has its own table
   of commits and marks, instead of git's table per repository. See
   `docs/departures/caching.md`.
-- **Files are converted as in git, including filters.** `attr` and line endings
-  are done. Filters with Git LFS come next, and are wanted soon. See
-  `plan/convert.md`.
-
-Still open:
-
-- **Filters that are not configured.** Git stores such a file unchanged, which
-  for Git LFS commits the large file itself. The choices are to do the same or
-  to return an error. See `plan/convert.md`.
+- **Files are converted as in git, including filters**, so that Git LFS works.
+  A file whose filter is not configured is refused, where git would store it
+  unchanged. See `plan/convert.md`.
 
 ## libgit2 equivalents
 

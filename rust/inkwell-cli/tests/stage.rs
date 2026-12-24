@@ -385,7 +385,7 @@ fn what_is_not_ported_is_refused() {
     std::fs::remove_file(repo.path(".git/index.lock")).unwrap();
     repo.write(".gitattributes", "file filter=lfs\n");
     let text = repo.fail(&["stage", "."], 128);
-    assert!(text.contains("filters are not supported"), "{text}");
+    assert!(text.contains("'lfs', which is not configured"), "{text}");
     assert_eq!(repo.git(&["ls-files"]), "");
 }
 
@@ -428,4 +428,47 @@ fn line_endings_are_converted() {
     repo.write("a.sh", "changed\r\n");
     repo.git(&["add", "."]);
     compare_unstage(&repo, "", &[]);
+}
+
+#[test]
+fn filters_run_as_in_git() {
+    let repo = Repo::new("stage-filter");
+    repo.write(".gitattributes", "*.up filter=up\n*.bad filter=bad\n");
+    repo.git(&["config", "filter.up.clean", "tr a-z A-Z"]);
+    repo.git(&["config", "filter.up.required", "true"]);
+    repo.git(&["config", "filter.bad.clean", "false"]);
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "root"]);
+    repo.git(&["read-tree", "HEAD"]);
+    for name in ["a.up", "dir/b.up", "c.bad", "d"] {
+        repo.write(name, "text\n");
+    }
+    let errors = compare_stage(&repo, "dir", &[":/"]);
+    let expected = "warning: 'c.bad' is staged without its filter: ";
+    assert!(errors.starts_with(expected), "{errors}");
+    compare_stage(&repo, "", &["-n", "."]);
+    // The program finds the repository, wherever `ink` was started.
+    repo.git(&[
+        "config",
+        "filter.up.clean",
+        "git rev-parse --absolute-git-dir",
+    ]);
+    compare_stage(&repo, "dir", &["b.up"]);
+    let args = ["GIT_DIR=../.git", "GIT_WORK_TREE=..", INK, "stage", "b.up"];
+    let output = repo.run_in("dir", "env", &args, b"");
+    assert!(output.status.success(), "{output:?}");
+    let stored = repo.git(&["cat-file", "blob", ":dir/b.up"]);
+    assert_eq!(stored.trim_end(), repo.path(".git").display().to_string());
+
+    repo.git(&["config", "filter.up.clean", "tr a-z A-Z"]);
+    repo.git(&["add", "."]);
+    repo.git(&["commit", "-q", "-m", "files"]);
+    repo.write("a.up", "Text\n");
+    repo.write("dir/b.up", "changed\n");
+    repo.git(&["add", "."]);
+    compare_unstage(&repo, "", &[]);
+
+    repo.git(&["config", "filter.up.clean", "exit 4"]);
+    repo.write("a.up", "changed again\n");
+    let error = repo.fail(&["stage", "."], 128);
+    assert!(error.contains("a.up: clean filter 'up' failed"), "{error}");
 }

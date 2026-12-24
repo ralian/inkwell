@@ -121,12 +121,14 @@ pub enum AddOutcome {
 }
 
 /// The result of [`IndexState::add_file`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddedFile {
     /// Whether the entry changed.
     pub outcome: AddOutcome,
     /// See [`HashedFile::eol_change`].
     pub eol_change: Option<EolChange>,
+    /// See [`HashedFile::filter_error`].
+    pub filter_error: Option<String>,
 }
 
 /// What `refresh_cache_ent` found.
@@ -683,6 +685,7 @@ impl IndexState {
                 return Ok(AddedFile {
                     outcome: AddOutcome::Unchanged,
                     eol_change: None,
+                    filter_error: None,
                 });
             }
         }
@@ -718,6 +721,7 @@ impl IndexState {
         Ok(AddedFile {
             outcome,
             eol_change: hashed.eol_change,
+            filter_error: hashed.filter_error,
         })
     }
 }

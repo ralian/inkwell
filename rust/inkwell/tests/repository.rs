@@ -122,7 +122,6 @@ async fn unported_conversions_are_refused() {
     git.write("b/file", b"text\r\n");
     let options = AddFileOptions::default();
     for (line, reason) in [
-        ("filter=lfs", "'lfs'"),
         ("ident", "'ident'"),
         ("working-tree-encoding=UTF-16", "'UTF-16'"),
     ] {
