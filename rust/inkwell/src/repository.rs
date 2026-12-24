@@ -72,7 +72,8 @@ use crate::tempfile::{SharedRepository, fs};
 /// # Behavior to know about
 ///
 /// - **Nothing is discovered.** The caller passes the paths, the hash
-///   algorithm and the settings.
+///   algorithm and the settings. [`crate::setup::Discovered`] finds them and
+///   opens the repository.
 /// - **New values of refs are checked, before anything else.** Each object
 ///   must exist, and `HEAD` and branches need a commit. Contents are not
 ///   checked against the ID. Updates made directly on [`Self::refs`] skip
@@ -211,6 +212,13 @@ impl<O: ObjectStore, R: RefStore> Repository<O, R> {
 }
 
 impl<O, R> Repository<O, R> {
+    /// The same repository with another index, as with `GIT_INDEX_FILE`.
+    ///
+    /// * `index_file`: the index, which may not exist yet.
+    pub fn with_index_file(self, index_file: PathBuf) -> Self {
+        Self { index_file, ..self }
+    }
+
     /// The object store.
     pub fn objects(&self) -> &O {
         &self.objects

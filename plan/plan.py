@@ -360,6 +360,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "everything but finding upstream and push branches",
         "object-name.md",
     ),
+    ("Git", ("setup",), "`setup`", "creating repositories", "setup.md"),
     ("Git", ("config",), "`config`", "writing, line numbers of settings", "config.md"),
     (
         "Git",
@@ -372,7 +373,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("repository",),
         "`repository`",
-        "discovery; the caller passes the paths and settings",
+        "linked work trees, bare repositories, storage in other formats",
         "repository.md",
     ),
     ("libgit2", ("src/util/unix/map", "src/util/win32/map"), "`map`", "", "map.md"),

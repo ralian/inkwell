@@ -7,7 +7,7 @@
 //! `tests/libgit2_layout.rs`. A C field named `type` is `type_`.
 //!
 //! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`config`], [`odb`], [`read_cache`],
-//! [`cache_tree`], [`refs`], [`repository`], [`commit_reach`] and [`object_name`] is blocking with the `sync` feature (the default) and
+//! [`cache_tree`], [`refs`], [`repository`], [`setup`], [`commit_reach`] and [`object_name`] is blocking with the `sync` feature (the default) and
 //! async on tokio with `async` (and `default-features = false`). If both are
 //! on, `sync` wins.
 
@@ -40,6 +40,7 @@ pub mod pool;
 pub mod read_cache;
 pub mod refs;
 pub mod repository;
+pub mod setup;
 pub mod statinfo;
 pub mod string_list;
 pub mod tempfile;

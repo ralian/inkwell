@@ -30,7 +30,7 @@ The index can only be used through names such as `:path`.
 | `struct repository`: `gitdir`, `index_file`, `worktree`, `objects`, `refs_private` | `Repository`, which implements `ObjectStore`, `RefStore`, `IndexRepository` and `LockRepository` |
 | the object checks in `ref_transaction_update` | `RefStore::update_refs` of `Repository` |
 | `index_fd`, `index_core`, `index_mem` | `IndexRepository::hash_file` |
-| `setup_git_directory` | the caller passes the paths and the hash algorithm |
+| `setup_git_directory` | `inkwell::setup` (`plan/setup.md`), or the caller passes the paths and the hash algorithm |
 | reading the configuration | `inkwell::config` (`plan/config.md`); the caller passes the result |
 
 ## Behavior to know about

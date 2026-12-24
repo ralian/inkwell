@@ -36,7 +36,7 @@ No command works from end to end, because pathspecs, formatting and printing are
 | `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
 | `git commit` | reading and refreshing the index, writing its trees, (Rust); storing a commit the caller has formatted, moving the branch with its reflog | formatting the commit, `ident`, hooks, the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
-| `git clone` | nothing on its own; the object, delta and index pieces are ready | `setup`, `config`, transport, `fetch-pack`, `index-pack`, checkout |
+| `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
 | `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
