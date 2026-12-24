@@ -18,9 +18,20 @@ let names = NameSettings::from_config(repo.hash_algo(), found.config.entries())?
 | `apply_repository_format`, `repo_set_gitdir` | `Discovered::open` |
 | `read_gitfile_gently`, `is_git_directory`, `get_common_dir` | private, in `setup::git_dir` |
 | `ensure_valid_ownership`, `safe.directory`, `safe.bareRepository` | private, in `setup::owner` |
+| `GIT_DIR`, `GIT_WORK_TREE`, `GIT_CEILING_DIRECTORIES` and the like | `SetupEnv::from_vars` |
 
 `Discovered` also has what a command needs besides the repository: the prefix
-(the directory it was started in), the branch, and the configuration.
+(the directory it was started in), the branch, the path of the index, the common
+directory, and the configuration.
+
+`Discovered::open` passes the settings on: those of the index and the refs, those
+that convert files (`Conversion`, `plan/convert.md`), and `GIT_INDEX_FILE`. A
+`Repository` that is opened with paths has none of them.
+
+The owner is checked before the repository's own configuration is read, since
+that can name programs to run, such as filters. As in git, it is not checked if
+`GIT_DIR` names the repository. `safe.directory` and `safe.bareRepository` are
+read without the repository's own files.
 
 ## Differences from git
 

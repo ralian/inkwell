@@ -23,14 +23,29 @@ let staged = index.entries().iter().filter(|entry| pathspec.matches_entry(entry,
 | `seen`, `report_path_error` | `Seen`, `Pathspec::unmatched` |
 | `die_path_inside_submodule` | `Pathspec::check_submodules` |
 | `common_prefix` | `Pathspec::common_prefix` |
+| the check of `git add` that every pathspec matches something | `Pathspec::missing` |
+| `simplify_away`, `exclude_matches_pathspec` | private, for `dir` and `stage` |
 | `prefix_path_gently`, `normalize_path_copy_len` | private |
 
 All magic is supported but `attr`: `top`, `literal`, `glob`, `icase`, `exclude`,
 `prefix`, and the short forms `/`, `!` and `^`.
 
+`matches` tells how a path matches, or `None`. What the path is (`Target`)
+matters: `name/` matches a directory or a submodule, but not a file, and
+`Target::Parent` asks whether something in a directory could match. `Seen`
+collects over many paths which pathspecs have matched, for the error about
+those that match nothing.
+
+A tree is matched in the same way as the index: `stage::reset_to_tree` leaves
+out directories in which nothing can match, and then matches the files. Git has
+`tree_entry_interesting` for this.
+
 ## Differences from git
 
-- **`:(attr:...)` is refused**, since `attr` is not ported.
+- **`:(attr:...)` is refused** (`PathspecError::Attributes`). Attributes can be
+  looked up (`Repository::attributes`, `plan/convert.md`), but matching does not
+  use them yet. That needs the repository and the index, which
+  `Pathspec::matches` does not get.
 - **`:(icase)` finds all files it names.** Once a pathspec without wildcards has
   matched exactly, git does not try it again if it also has to report those that
   match nothing. So `git add ':(icase)readme'` adds only one of `README` and

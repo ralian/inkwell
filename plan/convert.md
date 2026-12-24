@@ -4,6 +4,10 @@ Status: **attributes, line endings and filters are ported, for storing files.
 `ident`, other encodings and writing files are not.** Git LFS works with
 `ink stage`.
 
+`Discovered::find` takes the settings from the configuration
+(`Conversion::from_config`), and `open` gives them to the `Repository`
+(`with_conversion`).
+
 `Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`).
 `Repository::hash_file` runs the filter and converts line endings
 (`inkwell::convert` and the private `filter` and `pkt_line`). A file is refused
@@ -58,6 +62,9 @@ ported.
 3. **`ident`**.
 4. **`working-tree-encoding`**, which needs an encoding library that agrees
    with git's use of `iconv`.
+
+`:(attr)` pathspecs need only the lookup, so they can come at any time
+(`plan/pathspec.md`).
 
 Cleaning (work tree to object) is enough for `git add`. Smudging (object to
 work tree) is needed when `entry` writes files, for `git switch` and

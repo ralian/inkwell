@@ -106,12 +106,14 @@ command gets.
   `add-patch`.
 - Terminal helpers are out of scope and excluded: `pager`, `editor`,
   `prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
-  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`.
+  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`. `ink` has a
+  small `editor` of its own (`plan/commit.md`) and parses options with `clap`.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
   `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
-  No other component depends on them.
+  No other component depends on them. `rust/inkwell-cli` (`ink`) has a few
+  commands of its own over the library; `plan/call_flow.md` says which.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
   `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in
@@ -357,6 +359,41 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     ),
     (
         "Git",
+        ("pkt-line", "sub-process"),
+        "`pkt_line`, `filter`",
+        "everything that filters do not need",
+        "convert.md",
+    ),
+    (
+        "Git",
+        ("diff-lib",),
+        "`stage`",
+        "everything but finding the files to stage",
+        "stage.md",
+    ),
+    (
+        "Git",
+        ("submodule",),
+        "`read_cache`, `pathspec`",
+        "everything but noticing paths in submodules",
+        "stage.md",
+    ),
+    (
+        "Git",
+        ("sequencer", "wt-status"),
+        "`commit`",
+        "everything but message cleanup, moving `HEAD`, noticing unfinished merges",
+        "commit.md",
+    ),
+    (
+        "Git",
+        ("quote",),
+        "`parse`, `filter`",
+        "everything but reading C-style quotes and quoting for the shell",
+        "parse.md",
+    ),
+    (
+        "Git",
         ("dir",),
         "`dir`",
         "untracked cache, modes of `git status` and `git clean`, `core.ignoreCase`",
@@ -366,7 +403,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("commit", "tag", "tree-walk"),
         "`object`, `commit`",
-        "pretty formats, signatures, walking several trees, pathspecs",
+        "pretty formats, signatures, extra headers, walking several trees",
         "object-name.md",
     ),
     (
@@ -389,7 +426,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("object-file",),
         "`odb`, `repository`",
-        "`convert`, `fsck` checks, streaming, transactions",
+        "`fsck` checks, streaming, transactions",
         "repository.md",
     ),
     (

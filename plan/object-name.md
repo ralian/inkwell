@@ -21,8 +21,9 @@ repo = Repository(".git", ".", HashAlgo.SHA1, config=[("core.abbrev", "12")])
 print(repo.resolve_name("HEAD~2").oid)
 ```
 
-No configuration is read. The caller passes the entries that
-`git config --list -z` prints, and `from_config` takes the ones that matter:
+No configuration is read here. The caller passes the entries, from
+`Config::entries` (`plan/config.md`) or from what `git config --list -z` prints,
+and `from_config` takes the ones that matter:
 `branch.*`, `remote.*`, `url.*`, `push.default`, `core.abbrev`,
 `core.disambiguate` and `core.warnAmbiguousRefs`.
 
@@ -48,10 +49,10 @@ These modules hold what was ported from other files:
 
 | Module | From |
 |---|---|
-| `object` | parsing in `commit.c`, `tag.c` and `tree-walk.c`, as owned values |
+| `object` | parsing in `commit.c`, `tag.c` and `tree-walk.c`, as owned values. Making commits is in `commit` (`plan/commit.md`) |
 | `commit_reach` | merge bases in `commit-reach.c`, with one table per walk (`docs/departures/caching.md`) |
 | `tracking` | the settings in `remote.c`, and matching in `refspec.c` |
-| `date` | reading dates as people write them, and two of the formats |
+| `date` | reading dates as people write them (`approxidate`) or in full (`parse_date`, for `GIT_AUTHOR_DATE` and the like), the local time zone, and two of the formats |
 
 ## Where Rust differs from git
 

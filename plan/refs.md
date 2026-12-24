@@ -18,6 +18,9 @@ let update = RefUpdate::new("HEAD", Change::Set(RefValue::Id(new)), Some(log))
 refs.update_refs(&[update]).await?;
 ```
 
+`commit::NewCommit::write_to_head` makes the update above for a new commit, with
+the name for the reflog from `ident` (`plan/commit.md`).
+
 `repository::Repository` is generic over its `RefStore`, and is one itself that
 also checks new values; see `plan/repository.md`. In Python, `inkwell.refs` has
 `FileRefStore` and the base class `RefStore`.
@@ -37,7 +40,7 @@ also checks new values; see `plan/repository.md`. In Python, `inkwell.refs` has
 |---|---|
 | `struct ref_storage_be` | `RefStore` |
 | `files_ref_store_init` | `FileRefStore::open` |
-| `core.logAllRefUpdates`, `core.sharedRepository`, `core.filesRefLockTimeout`, `core.packedRefsTimeout` | `FileRefOptions` |
+| `core.logAllRefUpdates`, `core.sharedRepository`, `core.filesRefLockTimeout`, `core.packedRefsTimeout` | `FileRefOptions`, `FileRefOptions::from_config` |
 | `refs_read_raw_ref`, `refs_read_symbolic_ref` | `RefStore::read_ref` |
 | `refs_resolve_ref_unsafe` | `resolve_ref`, for any store |
 | `refs_for_each_ref`, iterators | `RefStore::list_refs`, which returns a `RefList` |
@@ -62,6 +65,8 @@ about it, and file system errors are `OSError`.
 - **One call for a whole transaction.** No transaction is left open between
   calls. The `prepare` command of `git update-ref --stdin` and the
   `reference-transaction` hook need a second phase, which can be added later.
+  `FileRefStore` does not look for the hook. `ink commit` does, and refuses to
+  work if there is one.
 - **Atomic only until the first rename.** Everything is locked and checked
   before anything changes. After that, files are renamed one by one, so a crash
   or an I/O error can leave some of the changes made, as in git.

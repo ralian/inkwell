@@ -44,6 +44,9 @@ return 0 or 1 and leave the reason in `errno`.
 value": `invalid unit` or `out of range`. `EnvError`'s `Display` is the
 message `git_env_bool` or `git_env_ulong` dies with.
 
+`parse.rs` also has `unquote_c_style` from `quote.c`, private to the crate. It
+reads quoted paths in `.gitattributes` and in `objects/info/alternates`.
+
 ## Kept from git
 
 - A unit must be the whole rest of the value: `1k` is valid, `1kb` and

@@ -98,7 +98,7 @@ algorithm; `ObjectId::as_bytes` is the `rawsz` bytes git copies into
 | Write, read or check failure | `die()` | an `io::Error` with the same message. The sink and hash are then unspecified: drop the hashfile |
 | Out of space | `errno == ENOSPC` | `io::ErrorKind::StorageFull`, which is the same test on Unix and also covers Windows |
 | Progress meter (`tp`, `display_throughput`) | updated on each flush | not ported: `progress` is a terminal helper, out of scope |
-| `fsync_component_or_die` and `core.fsync` | inside `finalize_hashfile` | the caller syncs the sink; `core.fsync` is not ported |
+| `fsync_component_or_die` and `core.fsync` | inside `finalize_hashfile` | the caller syncs the sink. `read_cache` does if `core.fsync` includes the index (`IndexConfig::fsync`) |
 | Write length | `uint32_t count` | any `&[u8]` |
 | `hashfile_checksum_valid` on input shorter than a hash | computes `total_len - rawsz`, which wraps, then returns 0 | checks the length first |
 | `hashfile_truncate` | `ftruncate` and `lseek` on the fd | `set_len` and a seek, only for a `tempfile::File` sink |

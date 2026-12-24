@@ -72,6 +72,7 @@ path too.
 |---|---|---|---|
 | `Bitmap::is_empty`, `is_subset`, `PartialEq`, `PartialEq<EwahBitmap>` | `src/ewah/bitmap.rs` | `.all()` exits early, which stops vectorization. Fold over `as_chunks::<4>()` (OR or AND-NOT of each chunk, test once per chunk), then a scalar tail. | Bitmaps are usually a few thousand words; the early exit may be worth more than the vector width. `and_not` and `or` already auto-vectorize. |
 | `SpanCounts::new` | `src/diff/core.rs` | Find newlines with `memchr` instead of `split_inclusive`. | The hash per span is serial and the `HashMap` dominates. A bigger win is not allocating a `Cow::Owned` line for every CRLF line; do that before any SIMD. |
+| `TextStats::gather` (git's `gather_stats`), the CRLF conversion | `src/convert.rs` | Count CR, LF, CRLF, NUL and control bytes with chunked compares (or the `bytecount` crate) instead of one branch per byte. Find CRs with `memchr`. | Runs over a whole file when it is staged and text or eol attributes, or `core.autocrlf`, apply. The same bytes are also hashed and deflated, which probably costs more. |
 | `xdiff::prepare`, `xdiff::utils` (`hash_record`) | `src/xdiff/prepare.rs`, `src/xdiff/utils.rs` | Split records with `memchr` for `\n`. `hash_record` is serial and stays scalar. | The current ports walk one byte at a time looking for `\n`. Worth it only if prepare shows up in profiles. |
 
 ### Not worth it
@@ -116,7 +117,7 @@ small inputs.
 
 | Component | Level | Idea |
 |---|---|---|
-| `convert` (`gather_convert_stats`), libgit2 `src/util/str` (`git_str_gather_text_stats`), libgit2 `src/libgit2/crlf` | 3–4 | Counting CR, LF, CRLF, NUL and control bytes over a whole blob, run on `add` and `checkout` when text/eol attributes apply. Counting with `memchr`-style chunked compares (or the `bytecount` crate) avoids one branch per byte. The CRLF conversion itself can find CRs with `memchr`. |
+| libgit2 `src/util/str` (`git_str_gather_text_stats`), libgit2 `src/libgit2/crlf` | 3–4 | The same as `TextStats::gather` above. |
 | `xdiff-interface` (`buffer_is_binary`), libgit2 `diff_file` binary check | 3 | Search the first 8000 bytes for NUL with `memchr`. |
 | `utf8`, libgit2 `src/util/utf8` | 1, 0 | Do not reimplement UTF-8 iteration and do not take ICU for it. Decode with `std::str::from_utf8` / `char` decoding, then apply git's and libgit2's extra noncharacter checks (`plan/utf8.md`). Validation of a whole buffer can use `from_utf8`, or `simdutf8` if it shows up in profiles. Display width stays scalar. Git's `unicode-width.h` tables can be replaced by `icu_properties` (`EastAsianWidth`, `GeneralCategory`) only after a check against `git_wcwidth`; that is property lookup, not iteration. |
 | `hex` (`oid_to_hex`, `hash_to_hex`) | 3 | Called once per object in `rev-list`, `ls-tree` and `cat-file --batch` output. A SIMD hex encoder (or the `faster-hex` crate) could help those commands. Low priority: 20–32 bytes each. |

@@ -31,6 +31,15 @@ The patterns that count are, the most important first: those of the
 `~/.config`. A `.gitignore` that a sparse checkout left out is read from the
 index.
 
+The walk keeps a list of directories to search instead of calling itself, so
+that deep trees do not use up the stack. Each directory has the patterns of its
+own `.gitignore` and a link to those above, where git has a stack
+(`struct exclude_stack`). An ignored directory is not searched, so nothing in it
+can be brought back by a `!` pattern, as in git.
+
+`dir/ignore.rs` also parses the patterns of `.gitattributes` for `attr`
+(`plan/convert.md`), since both have the same syntax.
+
 Another repository in the work tree is one result, with a `/` at the end, and
 is not searched. Symbolic links are not followed.
 

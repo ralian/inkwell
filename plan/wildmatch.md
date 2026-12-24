@@ -18,6 +18,9 @@ each `[:class:]`, and a set of generated patterns.
 | `WM_PATHNAME` | `wildmatch::PATHNAME` |
 | `WM_MATCH` / `WM_NOMATCH` | `Some(())` / `None` |
 
+`pathspec`, `dir` (`.gitignore`), `attr` (`.gitattributes`) and the conditions of
+`includeIf` in `config` use it.
+
 C reads `pattern` and `text` as NUL-terminated strings. Rust takes the
 bytes of each slice.
 

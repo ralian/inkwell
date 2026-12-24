@@ -33,10 +33,11 @@ implements all three for a repository on disk, within the limits in
 | Trait | Stands for |
 |---|---|
 | `odb::ObjectStore` | `odb_has_object`, `odb_read_object`, `odb_write_object`, the hash algorithm, `repo_has_promisor_remote`, `lookup_replace_object` |
-| `read_cache::IndexRepository` | `index_fd` (`hash_file`, including `convert_to_git`), `repo_resolve_gitlink_ref`, the work tree's path, and `IndexConfig` |
+| `read_cache::IndexRepository` | `index_fd` (`hash_file`, including `convert_to_git`, which can need the index for its attributes and old blobs), `repo_resolve_gitlink_ref`, the work tree's path, and `IndexConfig` |
 | `lockfile::LockRepository` | the index's path and shared permissions, for the methods that take the lock |
 
-`IndexConfig` holds the settings; its `Default` is git's. Nothing is read
+`IndexConfig` holds the settings; its `Default` is git's, and
+`IndexConfig::from_config` takes them from the configuration. Nothing is read
 from the environment: `GIT_INDEX_VERSION` and `GIT_ALLOW_NULL_SHA1` are
 fields too.
 
@@ -59,7 +60,9 @@ fields too.
 | `remove_index_entry_at`, `remove_file_from_index`, `remove_marked_cache_entries` | `remove_at`, `remove_path`, `remove_marked` |
 | `rename_index_entry_at`, `chmod_index_entry` | `rename_entry_at`, `chmod_entry` |
 | assigning to `ce->ce_flags` | `update_flags`, which records changes to stored flags |
-| `add_file_to_index`, `add_to_index` | `add_file`, `add_with_stat`; `AddOutcome` replaces the verbose output |
+| `add_file_to_index`, `add_to_index` | `add_file`, `add_with_stat`, which return an `AddedFile`; its `AddOutcome` replaces the verbose output, and it has the warnings about line endings and filters |
+| `run_diff_files` with `add_files_to_cache` | `stage::changed_files`; see `plan/stage.md` |
+| `die_in_unpopulated_submodule`, `die_path_inside_submodule` (`submodule.c`) | `submodule_of` |
 | `ie_match_stat`, `ie_modified`, `CE_MATCH_*` | `match_stat`, `modified`, `MatchOptions` |
 | `is_racy_timestamp`, `has_racy_timestamp`, `match_stat_data_racy` | same names |
 | `refresh_index`, `REFRESH_*` | `refresh`, `RefreshOptions`; the lines git prints are `RefreshIssue::message` |
@@ -102,9 +105,9 @@ cache that was turned on by hand is gone.
 | `core.ignoreCase` | `name-hash`. Adding files with it set is an error, not a silent duplicate |
 | `refresh_fsmonitor`, `CE_FSMONITOR_VALID` | `fsmonitor`. Every entry is checked with `lstat` |
 | `preload_index`, threaded reading | only make large indexes faster |
-| `repo_index_has_changes`, `overlay_tree_on_index` | `diff`, `pathspec`, `revision` |
+| `repo_index_has_changes`, `overlay_tree_on_index` | `diff`, `revision` |
 | `prefetch_cache_entries` | the object store can fetch when asked |
-| The `post-index-change` hook | `hook`; the caller runs it |
+| The `post-index-change` hook | Running hooks. The library does not look for it; `ink` refuses to write the index if there is one |
 
 ## Where Rust differs from git
 
@@ -112,7 +115,7 @@ cache that was turned on by hand is gone.
 |---|---|---|
 | Corrupt file | `die()`, or reads past the end of an entry or extension | an `io::Error`; every length is checked |
 | Work tree | the current directory | `IndexRepository::worktree` |
-| Pathspec in `refresh_index` | `struct pathspec` | a closure |
+| Pathspec in `refresh_index` | `struct pathspec` | a closure, which can call `Pathspec::matches_entry` |
 | Entry with a null object ID | `error()` after part of the lock file is written | the same message, before anything is written |
 | `core.fsync` | a set of components | `IndexConfig::fsync`, off by default as in git |
 | File/directory conflicts in `add_index_entry` | stops at the first leading directory with other entries | checks every leading directory; the result differs only if the index already had a conflict |

@@ -21,6 +21,32 @@ let names = NameSettings::from_config(algo, config.entries())?;
 | `repo_config_get_*` | `Config::value`, `all`, `string`, `bool`, `int`, `path` |
 | `git_default_core_config`, `prepare_repo_settings`, `git_config_perm` | `IndexConfig`, `FileRefOptions` and `SharedRepository`, each with `from_config` |
 
+`Config` is a list of keys and values in the order in which they were read, those
+of included files after the line that includes them. The last value counts.
+Sections and names are in lower case, so `Config::value` takes keys such as
+`core.autocrlf`; the part between them is kept as it is.
+
+Other components take their settings from it:
+
+| Settings | Type |
+|---|---|
+| `core.*` and `index.*` of the index and its files | `read_cache::IndexConfig` |
+| `core.logAllRefUpdates`, timeouts of locks | `refs::FileRefOptions` |
+| `core.sharedRepository` | `tempfile::SharedRepository` |
+| `core.autocrlf`, `core.eol`, `core.safecrlf`, `filter.*`, attributes files | `convert::Conversion` (`plan/convert.md`) |
+| `core.excludesFile` | `dir::Excludes` (`plan/dir.md`) |
+| `user.*`, `author.*`, `committer.*` | `ident::Ident::new` (`plan/commit.md`) |
+| `core.hooksPath`, `hook.*` | `hook::find_hook` |
+| `branch.*`, `remote.*`, `url.*`, `core.abbrev` and the like | `object_name::NameSettings` |
+| `extensions.*`, `core.bare`, `core.worktree` | `setup::RepositoryFormat` (`plan/setup.md`) |
+
+`setup::Discovered::open` applies the first four. Of `core.sharedRepository`,
+only refs and reflogs follow it: `FileStore` and the lock of the index do not
+(`plan/repository.md`).
+
+If a condition `includeIf.hasconfig:remote.*.url:` comes up, everything is read
+again: once to collect the URLs, and once with them.
+
 The environment is only read through the function given to `from_vars`, so a
 caller can leave it out. `ConfigEnv::default()` reads no files of the system or
 the user.

@@ -3,10 +3,14 @@
 Git's `utf8.c` / `utf8.h` and libgit2's `src/util/utf8` decode UTF-8 one
 code point at a time. Git then looks up a display width from the generated
 `unicode-width.h` tables. libgit2's unit only iterates, counts, and finds
-the valid prefix. Neither component is ported yet, except for what
-`verify_path` needs: `inkwell::verify_path` has `is_hfs_dotgit` and its
-`pick_one_utf8_char`, private to it, which decodes with `std::str::from_utf8`
-and rejects U+FFFE and U+FFFF as described below.
+the valid prefix. Neither component is ported yet, except for `is_hfs_dotgit`
+and its `pick_one_utf8_char`, private to `inkwell::verify_path`, which decodes
+with `std::str::from_utf8` and rejects U+FFFE and U+FFFF as described below.
+
+`ensure_utf8` for commit messages is in `inkwell::commit` (`plan/commit.md`). It
+is from `commit.c` and has rules of its own: it also rejects U+FDD0–U+FDEF and
+every code point that ends in `FFFE` or `FFFF`. `reencode_string`, which
+`working-tree-encoding` needs, is not ported (`plan/convert.md`).
 
 Do not reimplement the UTF-8 state machines, and do not take ICU for
 iteration. ICU4X (`icu` 2.4 / `icu_properties`) is a Unicode-property

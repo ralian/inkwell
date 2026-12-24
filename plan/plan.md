@@ -56,12 +56,14 @@ command gets.
   `add-patch`.
 - Terminal helpers are out of scope and excluded: `pager`, `editor`,
   `prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
-  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`.
+  `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`. `ink` has a
+  small `editor` of its own (`plan/commit.md`) and parses options with `clap`.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,
   `http-push.c`, `imap-send.c`, `remote-curl.c`, `scalar.c`, `shell.c`).
-  No other component depends on them.
+  No other component depends on them. `rust/inkwell-cli` (`ink`) has a few
+  commands of its own over the library; `plan/call_flow.md` says which.
 - Excluded from libgit2: `deps/` (bundled zlib, xdiff, llhttp, pcre, ntlmclient
   and others), `tests/`, `examples/`, `fuzzers/`, and its command-line tool
   `src/cli/` (out of scope, like git's; nothing else depends on it). Use existing Rust crates in
@@ -150,7 +152,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Converted components
 
-57 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+64 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
 
 | Project | Components | Rust | Missing | Page |
 |---|---|---|---|---|
@@ -184,13 +186,18 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `hook` | `hook` | running hooks | `plan/commit.md` |
 | Git | `pathspec` | `pathspec` | `attr` magic, pathspecs from a file, sparse index | `plan/pathspec.md` |
 | Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
+| Git | `pkt-line`, `sub-process` | `pkt_line`, `filter` | everything that filters do not need | `plan/convert.md` |
+| Git | `diff-lib` | `stage` | everything but finding the files to stage | `plan/stage.md` |
+| Git | `submodule` | `read_cache`, `pathspec` | everything but noticing paths in submodules | `plan/stage.md` |
+| Git | `sequencer`, `wt-status` | `commit` | everything but message cleanup, moving `HEAD`, noticing unfinished merges | `plan/commit.md` |
+| Git | `quote` | `parse`, `filter` | everything but reading C-style quotes and quoting for the shell | `plan/parse.md` |
 | Git | `dir` | `dir` | untracked cache, modes of `git status` and `git clean`, `core.ignoreCase` | `plan/dir.md` |
-| Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, walking several trees, pathspecs | `plan/object-name.md` |
+| Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, extra headers, walking several trees | `plan/object-name.md` |
 | Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |
 | Git | `remote`, `refspec` | `tracking` | everything but finding upstream and push branches | `plan/object-name.md` |
 | Git | `setup` | `setup` | creating repositories | `plan/setup.md` |
 | Git | `config` | `config` | writing, line numbers of settings | `plan/config.md` |
-| Git | `object-file` | `odb`, `repository` | `convert`, `fsck` checks, streaming, transactions | `plan/repository.md` |
+| Git | `object-file` | `odb`, `repository` | `fsck` checks, streaming, transactions | `plan/repository.md` |
 | Git | `repository` | `repository` | linked work trees, bare repositories, storage in other formats | `plan/repository.md` |
 | libgit2 | `src/util/unix/map`, `src/util/win32/map` | `map` |  | `plan/map.md` |
 | libgit2 | `src/util/varint` | `varint` |  | `plan/varint.md` |

@@ -88,7 +88,7 @@ rerere.
 ## Signing, hooks, and tracing
 
 - `gpg-interface` (libgit2 can extract `gpgsig` fields)
-- `hook`
+- `hook` (finding hooks is ported, see `plan/commit.md`)
 - Trace2: `trace2`, `trace2/tr2_cfg`, `trace2/tr2_cmd_name`,
   `trace2/tr2_ctr`, `trace2/tr2_dst`, `trace2/tr2_sid`,
   `trace2/tr2_sysenv`, `trace2/tr2_tbuf`, `trace2/tr2_tgt_event`,
@@ -99,7 +99,9 @@ rerere.
 
 The plan keeps process/setup pieces such as `run-command`, `sub-process`,
 `setup`, `environment`, `exec-cmd`, `common-init`, `common-exit`,
-`sigchain`, and `diagnose`.
+`sigchain`, and `diagnose`. In Rust, `std::process` does the work of
+`run-command`; filters and the editor of `ink` use it. `setup` is ported, except
+for creating repositories (`plan/setup.md`).
 
 ## Shared core
 
