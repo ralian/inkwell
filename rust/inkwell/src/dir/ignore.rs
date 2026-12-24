@@ -1,15 +1,15 @@
-//! The patterns of `.gitignore` files.
+//! The patterns of `.gitignore` and `.gitattributes` files.
 
 use crate::ctype::is_glob_special;
-use crate::wildmatch::{PATHNAME, wildmatch};
+use crate::wildmatch::{CASEFOLD, PATHNAME, wildmatch};
 
-/// `struct path_pattern`: one line of an ignore file.
+/// `struct path_pattern`: the pattern of one line.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Pattern {
+pub(crate) struct Pattern {
     /// The pattern, without `!`, and without `/` at the start and the end.
     text: Vec<u8>,
     /// `PATTERN_FLAG_NEGATIVE`: do not ignore what matches.
-    negative: bool,
+    pub negative: bool,
     /// `PATTERN_FLAG_MUSTBEDIR`: only directories match.
     only_dirs: bool,
     /// `PATTERN_FLAG_NODIR`: only the last component is compared.
@@ -20,7 +20,7 @@ struct Pattern {
 
 impl Pattern {
     /// `parse_path_pattern`.
-    fn parse(line: &[u8]) -> Self {
+    pub fn parse(line: &[u8]) -> Self {
         let (negative, text) = match line {
             [b'!', text @ ..] => (true, text),
             text => (false, text),
@@ -37,7 +37,11 @@ impl Pattern {
     }
 
     /// `match_basename` and `match_pathname`.
-    fn matches(&self, path: &[u8], is_dir: bool) -> bool {
+    ///
+    /// * `path`: the path from the directory of the file with the pattern.
+    /// * `is_dir`: whether it is a directory.
+    /// * `ignore_case`: `core.ignoreCase`.
+    pub fn matches(&self, path: &[u8], is_dir: bool, ignore_case: bool) -> bool {
         if self.only_dirs && !is_dir {
             return false;
         }
@@ -48,9 +52,10 @@ impl Pattern {
         };
         let name = name.unwrap_or_default();
         if self.literal {
-            return self.text == name;
+            return self.text == name || ignore_case && self.text.eq_ignore_ascii_case(name);
         }
-        wildmatch(&self.text, name, flags).is_some()
+        let case = if ignore_case { CASEFOLD } else { 0 };
+        wildmatch(&self.text, name, flags | case).is_some()
     }
 }
 
@@ -81,7 +86,7 @@ impl Patterns {
     /// * `is_dir`: whether it is a directory.
     pub fn decide(&self, path: &[u8], is_dir: bool) -> Option<bool> {
         let mut patterns = self.0.iter().rev();
-        let last = patterns.find(|pattern| pattern.matches(path, is_dir))?;
+        let last = patterns.find(|pattern| pattern.matches(path, is_dir, false))?;
         Some(!last.negative)
     }
 }

@@ -3,7 +3,7 @@
 //! [`find_untracked`] walks the work tree as `git add` does. `plan/dir.md`
 //! lists what differs from git.
 
-mod ignore;
+pub(crate) mod ignore;
 
 use std::io;
 use std::path::{Path, PathBuf};

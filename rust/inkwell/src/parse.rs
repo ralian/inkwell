@@ -520,3 +520,41 @@ pub fn env_ulong(key: &str, default: c_ulong) -> Result<c_ulong, EnvError> {
         })
     })
 }
+
+/// `unquote_c_style`: the contents of the quoted string that `text` starts
+/// with, and what comes after it. `None` if there is no such string.
+pub(crate) fn unquote_c_style(text: &[u8]) -> Option<(Vec<u8>, &[u8])> {
+    let mut rest = text.strip_prefix(b"\"")?;
+    let mut out = Vec::new();
+    loop {
+        let (&byte, tail) = rest.split_first()?;
+        rest = tail;
+        if byte == b'"' {
+            return Some((out, rest));
+        }
+        if byte != b'\\' {
+            out.push(byte);
+            continue;
+        }
+        let (&escape, tail) = rest.split_first()?;
+        rest = tail;
+        out.push(match escape {
+            b'a' => 0x07,
+            b'b' => 0x08,
+            b'f' => 0x0c,
+            b'n' => b'\n',
+            b'r' => b'\r',
+            b't' => b'\t',
+            b'v' => 0x0b,
+            b'\\' | b'"' => escape,
+            b'0'..=b'3' => {
+                let (digits, tail) = rest.split_at_checked(2)?;
+                rest = tail;
+                digits.iter().try_fold(escape - b'0', |value, digit| {
+                    matches!(digit, b'0'..=b'7').then(|| value << 3 | (digit - b'0'))
+                })?
+            }
+            _ => return None,
+        });
+    }
+}

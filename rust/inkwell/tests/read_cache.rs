@@ -154,7 +154,7 @@ async fn adding_files_matches_git_add() {
             let added = index
                 .add_file(&repo, name.as_bytes(), &AddFileOptions::default())
                 .await;
-            assert_eq!(added.unwrap(), AddOutcome::Added);
+            assert_eq!(added.unwrap().outcome, AddOutcome::Added);
         }
         let intent = AddFileOptions {
             intent_to_add: true,
@@ -175,7 +175,7 @@ async fn adding_files_matches_git_add() {
         let again = index
             .add_file(&repo, b"b", &AddFileOptions::default())
             .await;
-        assert_eq!(again.unwrap(), AddOutcome::Unchanged);
+        assert_eq!(again.unwrap().outcome, AddOutcome::Unchanged);
     }
 }
 

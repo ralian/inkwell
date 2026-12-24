@@ -11,7 +11,8 @@ The `ink` command-line tool, built on the `inkwell` library (`../inkwell`).
 `ink commit` fails where git would run a hook or sign the commit, unless
 `--no-verify`, `--no-hooks` or `--no-gpg-sign` says to go without.
 `ink stage` and `ink unstage` also need `--no-hooks` if there is a
-`post-index-change` hook, and `ink stage` refuses files that git would convert.
+`post-index-change` hook, and `ink stage` refuses files that need a filter
+(such as Git LFS), `ident` or another encoding.
 `plan/commit.md` and `plan/stage.md` list what else is missing.
 
 Run it from the `rust/` directory, with the arguments for `ink` after `--`:

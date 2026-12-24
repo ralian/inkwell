@@ -6,6 +6,7 @@ use std::io::{self, Write, stdout};
 use std::path::Path;
 use std::process::ExitCode;
 
+use inkwell::convert::EolChange;
 use inkwell::dir::{Excludes, Untracked, find_untracked};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
 use inkwell::pathspec::{Pathspec, Seen};
@@ -22,8 +23,8 @@ use crate::common::{parse_pathspec, refuse_hook, refuse_sparse_checkout};
 
 /// Put changes into the index, for the next commit.
 ///
-/// Removed files are staged too. Files with attributes, and submodules that
-/// are checked out, are not supported.
+/// Removed files are staged too. Files that need a filter, `ident` or another
+/// encoding, and submodules that are checked out, are not supported.
 #[derive(clap::Args)]
 pub struct Args {
     /// What to stage: files, directories or patterns
@@ -204,8 +205,18 @@ impl Stager<'_> {
             renormalize: false,
         };
         match self.index.add_file(self.repo, path, &options) {
-            Ok(AddOutcome::Added) => self.report("add", path),
-            Ok(AddOutcome::Unchanged) => {}
+            Ok(added) => {
+                if let Some((old, new)) = added.eol_change.map(EolChange::names) {
+                    let path = String::from_utf8_lossy(path);
+                    eprintln!(
+                        "warning: in the working copy of '{path}', {old} will be replaced by \
+                         {new} the next time Git touches it"
+                    );
+                }
+                if added.outcome == AddOutcome::Added {
+                    self.report("add", path);
+                }
+            }
             Err(error) if self.ignore_errors => {
                 eprintln!("error: {error}");
                 self.failed = true;

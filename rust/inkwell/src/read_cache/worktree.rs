@@ -7,10 +7,11 @@ use std::path::{Path, PathBuf};
 
 use super::{
     AddEntryError, AddOptions, CE_ADDED, CE_ENTRY_CHANGED, CE_INTENT_TO_ADD, CE_REMOVE,
-    CE_SKIP_WORKTREE, CE_UPTODATE, CE_VALID, CacheEntry, IndexFileOptions, IndexRepository,
-    IndexState, create_ce_mode,
+    CE_SKIP_WORKTREE, CE_UPTODATE, CE_VALID, CacheEntry, HashedFile, IndexFileOptions,
+    IndexRepository, IndexState, create_ce_mode,
 };
 use crate::config::path_from_bytes;
+use crate::convert::EolChange;
 use crate::hash::{HashAlgo, ObjectId};
 use crate::odb::{ObjectType, hash_object};
 use crate::statinfo::{
@@ -119,6 +120,15 @@ pub enum AddOutcome {
     Unchanged,
 }
 
+/// The result of [`IndexState::add_file`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddedFile {
+    /// Whether the entry changed.
+    pub outcome: AddOutcome,
+    /// See [`HashedFile::eol_change`].
+    pub eol_change: Option<EolChange>,
+}
+
 /// What `refresh_cache_ent` found.
 enum Refreshed {
     /// Leave the entry as it is.
@@ -206,7 +216,7 @@ async fn check_contents(
             let hashed = repo
                 .hash_file(index, &entry.name, stat, IndexFileOptions::default())
                 .await;
-            hashed.is_ok_and(|oid| oid == entry.oid)
+            hashed.is_ok_and(|hashed| hashed.oid == entry.oid)
         }
         S_IFLNK => link_matches(repo, entry).await.unwrap_or(false),
         S_IFDIR if entry.is_gitlink() => gitlink_matches(repo, entry).await,
@@ -594,7 +604,7 @@ impl IndexState {
         repo: &impl IndexRepository,
         path: &[u8],
         options: &AddFileOptions,
-    ) -> io::Result<AddOutcome> {
+    ) -> io::Result<AddedFile> {
         let metadata = fs::symlink_metadata(&worktree_path(repo.worktree(), path))
             .await
             .map_err(|e| {
@@ -618,7 +628,7 @@ impl IndexState {
         path: &[u8],
         stat: &Stat,
         options: &AddFileOptions,
-    ) -> io::Result<AddOutcome> {
+    ) -> io::Result<AddedFile> {
         let config = *repo.index_config();
         let shown = String::from_utf8_lossy(path);
         let kind = stat.mode & S_IFMT;
@@ -670,11 +680,14 @@ impl IndexState {
                     alias.flags |= CE_UPTODATE;
                 }
                 alias.flags |= CE_ADDED;
-                return Ok(AddOutcome::Unchanged);
+                return Ok(AddedFile {
+                    outcome: AddOutcome::Unchanged,
+                    eol_change: None,
+                });
             }
         }
-        entry.oid = if options.intent_to_add {
-            repo.write_object(ObjectType::Blob, b"").await?
+        let hashed = if options.intent_to_add {
+            repo.write_object(ObjectType::Blob, b"").await?.into()
         } else {
             index_path(repo, self, name, stat, options)
                 .await
@@ -682,6 +695,7 @@ impl IndexState {
                     io::Error::new(e.kind(), format!("unable to index file '{shown}': {e}"))
                 })?
         };
+        entry.oid = hashed.oid;
         entry.flags |= CE_ADDED;
         let was_same = merged.filter(|_| !options.renormalize).is_some_and(|pos| {
             let alias = &self.entries[pos];
@@ -696,10 +710,14 @@ impl IndexState {
             };
             self.add_entry(entry, add, &config.paths)?;
         }
-        Ok(if was_same {
+        let outcome = if was_same {
             AddOutcome::Unchanged
         } else {
             AddOutcome::Added
+        };
+        Ok(AddedFile {
+            outcome,
+            eol_change: hashed.eol_change,
         })
     }
 }
@@ -734,22 +752,26 @@ async fn index_path(
     name: &[u8],
     stat: &Stat,
     options: &AddFileOptions,
-) -> io::Result<ObjectId> {
+) -> io::Result<HashedFile> {
     match stat.mode & S_IFMT {
         S_IFLNK => {
             let target = read_link(&worktree_path(repo.worktree(), name)).await?;
-            if options.pretend {
-                Ok(hash_object(repo.hash_algo(), ObjectType::Blob, &target))
+            let oid = if options.pretend {
+                hash_object(repo.hash_algo(), ObjectType::Blob, &target)
             } else {
-                repo.write_object(ObjectType::Blob, &target).await
-            }
+                repo.write_object(ObjectType::Blob, &target).await?
+            };
+            Ok(oid.into())
         }
-        S_IFDIR => repo.resolve_gitlink(name).await?.ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "it does not have a commit checked out",
-            )
-        }),
+        S_IFDIR => {
+            let head = repo.resolve_gitlink(name).await?;
+            head.map(HashedFile::from).ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "it does not have a commit checked out",
+                )
+            })
+        }
         _ => {
             let file_options = IndexFileOptions {
                 write_object: !options.pretend,

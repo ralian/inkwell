@@ -25,6 +25,7 @@ use std::io;
 use std::path::Path;
 
 use crate::cache_tree::CacheTree;
+use crate::convert::EolChange;
 use crate::hash::{HashAlgo, ObjectId};
 use crate::odb::{ObjectStore, ObjectType};
 use crate::statinfo::{
@@ -34,7 +35,7 @@ use crate::verify_path::{PathProtection, verify_path};
 
 pub use disk::{ReadOptions, WriteOptions};
 pub use worktree::{
-    AddFileOptions, AddOutcome, IssueKind, MatchOptions, RefreshIssue, RefreshOptions,
+    AddFileOptions, AddOutcome, AddedFile, IssueKind, MatchOptions, RefreshIssue, RefreshOptions,
 };
 pub(crate) use worktree::{LeadingDirs, worktree_path};
 
@@ -157,7 +158,7 @@ pub trait IndexRepository: ObjectStore {
         path: &[u8],
         stat: &Stat,
         options: IndexFileOptions,
-    ) -> io::Result<ObjectId>;
+    ) -> io::Result<HashedFile>;
 
     /// `repo_resolve_gitlink_ref(path, "HEAD")`: the commit checked out in
     /// the submodule at `path`, or `None` if there is no repository.
@@ -165,6 +166,25 @@ pub trait IndexRepository: ObjectStore {
     /// An error counts as unchanged, as in git, except
     /// [`io::ErrorKind::Unsupported`], which counts as changed.
     async fn resolve_gitlink(&self, path: &[u8]) -> io::Result<Option<ObjectId>>;
+}
+
+/// What [`IndexRepository::hash_file`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HashedFile {
+    /// The blob.
+    pub oid: ObjectId,
+    /// How the file's line endings would change if it were checked out again,
+    /// if it was stored and `core.safecrlf` is `warn`. Git prints a warning.
+    pub eol_change: Option<EolChange>,
+}
+
+impl From<ObjectId> for HashedFile {
+    fn from(oid: ObjectId) -> Self {
+        Self {
+            oid,
+            eol_change: None,
+        }
+    }
 }
 
 /// The `INDEX_*` flags of `index_fd`.

@@ -33,8 +33,8 @@ follows `add.ignoreErrors`. `ink unstage` has `-q`.
 - **Sparse checkouts** (`core.sparseCheckout`), since their patterns are not
   ported, and a sparse index.
 - **`core.ignoreCase`**, in `ink stage`.
-- **Files with attributes or line endings to convert** (`plan/convert.md`) and
-  **submodules that are checked out**. `ink stage .` then fails and stages
+- **Files that need a filter, `ident` or another encoding**
+  (`plan/convert.md`) and **submodules that are checked out**. `ink stage .` then fails and stages
   nothing, unless `--ignore-errors` is given.
 
 ## Differences from git
@@ -45,7 +45,7 @@ follows `add.ignoreErrors`. `ink unstage` has `-q`.
 - **`ink unstage` fails if a pathspec matches nothing**, in the index or in
   `HEAD`, and then changes nothing. `git reset` ignores that;
   `git restore --staged` fails too.
-- After `ink unstage`, files with attributes can be listed as changed although
+- After `ink unstage`, files that need such a conversion can be listed as changed although
   they are not, since their contents cannot be compared.
 - `ink stage -v` prints nothing if a pathspec is wrong. Git can print
   `remove 'x'` first, and then fail without doing it.

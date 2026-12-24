@@ -50,7 +50,7 @@ async fn stage<O: ObjectStore, R: RefStore>(repo: &Repository<O, R>, names: &[&s
     for name in names {
         let options = AddFileOptions::default();
         let added = index.add_file(repo, name.as_bytes(), &options).await;
-        assert_eq!(added.unwrap(), AddOutcome::Added, "{name}");
+        assert_eq!(added.unwrap().outcome, AddOutcome::Added, "{name}");
     }
     let options = WriteTreeOptions::default();
     let tree = index.write_tree(repo, &options, None).await.unwrap();
@@ -115,26 +115,35 @@ async fn refresh_compares_contents() {
 }
 
 #[maybe_async::test(feature = "sync", async(not(feature = "sync"), tokio::test))]
-async fn attributes_are_refused() {
-    let git = Repo::new("repository-attributes", HashAlgo::Sha1);
+async fn unported_conversions_are_refused() {
+    let git = Repo::new("repository-conversions", HashAlgo::Sha1);
     let repo = open(&git).await;
-    git.write("a/b/file", b"text\r\n");
-    git.write("c/file", b"text\r\n");
-    git.write("a/.gitattributes", b"* text\n");
+    git.write("a/file", b"text\r\n");
+    git.write("b/file", b"text\r\n");
     let options = AddFileOptions::default();
-    let mut index = IndexState::new(HashAlgo::Sha1);
-    let error = index.add_file(&repo, b"a/b/file", &options).await;
-    let error = error.unwrap_err();
-    assert_eq!(error.kind(), ErrorKind::Unsupported);
-    assert!(error.to_string().contains("a/.gitattributes"), "{error}");
-    index.add_file(&repo, b"c/file", &options).await.unwrap();
-
-    for name in [".gitattributes", ".git/info/attributes"] {
-        git.write(name, b"* text\n");
+    for (line, reason) in [
+        ("filter=lfs", "'lfs'"),
+        ("ident", "'ident'"),
+        ("working-tree-encoding=UTF-16", "'UTF-16'"),
+    ] {
+        git.write("a/.gitattributes", format!("* {line}\n").as_bytes());
         let mut index = IndexState::new(HashAlgo::Sha1);
-        let error = index.add_file(&repo, b"c/file", &options).await;
-        assert_eq!(error.unwrap_err().kind(), ErrorKind::Unsupported);
-        std::fs::remove_file(git.path(name)).unwrap();
+        let error = index.add_file(&repo, b"a/file", &options).await;
+        let error = error.unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::Unsupported);
+        assert!(error.to_string().contains(reason), "{error}");
+        index.add_file(&repo, b"b/file", &options).await.unwrap();
+    }
+    for line in [
+        "-filter -ident",
+        "working-tree-encoding=utf8",
+        "!filter diff=x",
+    ] {
+        git.write("a/.gitattributes", format!("* {line}\n").as_bytes());
+        let mut index = IndexState::new(HashAlgo::Sha1);
+        index.add_file(&repo, b"a/file", &options).await.unwrap();
+        let theirs = git.git(&["hash-object", "a/file"]);
+        assert_eq!(index.entries()[0].oid, git.oid(theirs.trim_end()));
     }
 }
 

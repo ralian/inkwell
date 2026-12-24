@@ -9,7 +9,7 @@ use inkwell::hash::{HashAlgo, ObjectId};
 use inkwell::hex_ll::hex_to_bytes;
 use inkwell::lockfile::LockRepository;
 use inkwell::odb::{ObjectStore, ObjectType, OidPrefix};
-use inkwell::read_cache::{IndexConfig, IndexFileOptions, IndexRepository, IndexState};
+use inkwell::read_cache::{HashedFile, IndexConfig, IndexFileOptions, IndexRepository, IndexState};
 use inkwell::statinfo::Stat;
 use inkwell::tempfile::SharedRepository;
 
@@ -190,10 +190,11 @@ impl IndexRepository for Repo {
         path: &[u8],
         _stat: &Stat,
         options: IndexFileOptions,
-    ) -> io::Result<ObjectId> {
+    ) -> io::Result<HashedFile> {
         let path = std::str::from_utf8(path).unwrap();
         let write: &[&str] = if options.write_object { &["-w"] } else { &[] };
-        self.output_oid(&[&["hash-object"], write, &["--", path]].concat(), b"")
+        let args = [&["hash-object"], write, &["--", path]].concat();
+        self.output_oid(&args, b"").map(HashedFile::from)
     }
 
     async fn resolve_gitlink(&self, path: &[u8]) -> io::Result<Option<ObjectId>> {

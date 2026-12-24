@@ -383,7 +383,49 @@ fn what_is_not_ported_is_refused() {
     repo.write(".git/index.lock", "");
     refused("index.lock");
     std::fs::remove_file(repo.path(".git/index.lock")).unwrap();
-    repo.write(".gitattributes", "* text\n");
-    let text = repo.fail(&["stage", "file"], 128);
-    assert!(text.contains("attributes are not supported"), "{text}");
+    repo.write(".gitattributes", "file filter=lfs\n");
+    let text = repo.fail(&["stage", "."], 128);
+    assert!(text.contains("filters are not supported"), "{text}");
+    assert_eq!(repo.git(&["ls-files"]), "");
+}
+
+#[test]
+fn line_endings_are_converted() {
+    let repo = Repo::new("stage-eol");
+    repo.write(
+        ".gitattributes",
+        "*.txt text eol=crlf\n*.sh text eol=lf\n*.bin -text\n",
+    );
+    for name in ["a.txt", "a.sh", "a.bin", "a"] {
+        repo.write(name, "one\r\ntwo\r\n");
+        repo.write(&format!("lf/{name}"), "one\ntwo\n");
+    }
+    let warnings = |text: &str| -> Vec<String> {
+        let lines = text.lines().filter(|line| line.starts_with("warning: "));
+        lines.map(str::to_owned).collect()
+    };
+    let git_warnings = |args: &[&str]| {
+        copy(&repo, ".git", "../saved-eol");
+        let output = repo.run("git", args, b"");
+        std::fs::remove_dir_all(repo.path(".git")).unwrap();
+        std::fs::rename(repo.path("../saved-eol"), repo.path(".git")).unwrap();
+        text(&output.stderr)
+    };
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "root"]);
+    repo.git(&["read-tree", "HEAD"]);
+    for setting in ["false", "true", "input"] {
+        repo.git(&["config", "core.autocrlf", setting]);
+        let ours = compare_stage(&repo, "", &["."]);
+        assert_eq!(warnings(&ours), warnings(&git_warnings(&["add", "."])));
+        assert!(!ours.is_empty());
+        compare_stage(&repo, "", &["-n", "."]);
+    }
+    let staged = repo.run(INK, &["stage", "."], b"");
+    assert!(staged.status.success());
+    repo.git(&["commit", "-q", "-m", "files"]);
+    // Files that git would store unchanged are not listed.
+    repo.write("a.txt", "one\ntwo\n");
+    repo.write("a.sh", "changed\r\n");
+    repo.git(&["add", "."]);
+    compare_unstage(&repo, "", &[]);
 }

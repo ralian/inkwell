@@ -330,23 +330,14 @@ async fn stored_contents_never_differ_from_git() {
         git.write(&i.to_string(), contents.as_bytes());
     }
     let names: Vec<_> = (0..CONTENTS.len()).map(|i| i.to_string()).collect();
-    for (auto, safe, expected) in [
-        ("false", "true", 10),
-        ("true", "false", 7),
-        ("INPUT", "warn", 7),
-        ("true", "true", 6),
-    ] {
+    for (auto, safe) in [("false", "true"), ("true", "false"), ("INPUT", "warn")] {
         let config = format!("[core]\nautocrlf = {auto}\nsafecrlf = {safe}\n");
         git.write(".gitconfig", config.as_bytes());
-        let mut stored = 0;
         for name in &names {
-            let Some(oid) = add(&git, name).await else {
-                continue;
-            };
-            assert_eq!(git.git(&["hash-object", name]), oid, "{config}{name}");
-            stored += 1;
+            let stored = add(&git, name).await;
+            let theirs = git.git(&["hash-object", name]);
+            assert_eq!(stored, Some(theirs), "{config}{name}");
         }
-        assert_eq!(stored, expected, "{config}");
     }
 }
 
@@ -365,15 +356,17 @@ async fn all_attributes_are_noticed() {
         "attributesFile = attributes",
     ] {
         git.write(".gitconfig", format!("[core]\n{config}\n").as_bytes());
-        assert_ne!(git.git(&["hash-object", "dir/file"]), as_is);
+        let theirs = git.git(&["hash-object", "dir/file"]);
+        assert_ne!(theirs, as_is);
         let stored = add(&git, "dir/file").await;
-        assert_eq!(stored, None, "{config}");
+        assert_eq!(stored, Some(theirs), "{config}");
     }
     git.write(".gitconfig", b"");
     git.write(".config/git/attributes", b"* text\n");
-    assert_ne!(git.git(&["hash-object", "dir/file"]), as_is);
+    let theirs = git.git(&["hash-object", "dir/file"]);
+    assert_ne!(theirs, as_is);
     let stored = add(&git, "dir/file").await;
-    assert_eq!(stored, None);
+    assert_eq!(stored, Some(theirs));
 
     // An empty file or another one in its place has no effect.
     git.write(".gitconfig", b"[core]\nattributesFile = /dev/null\n");
@@ -393,9 +386,10 @@ async fn all_attributes_are_noticed() {
         git.git(&["add", name]);
         std::fs::remove_file(git.path(name)).unwrap();
         let stored = add(&git, "dir/file").await;
-        assert_eq!(stored, None, "{name}");
         git.git(&["add", "dir/file"]);
-        assert!(!git.git(&["ls-files", "-s", "dir/file"]).contains(&as_is));
+        let theirs = git.git(&["ls-files", "--format=%(objectname)", "dir/file"]);
+        assert_ne!(theirs, as_is);
+        assert_eq!(stored, Some(theirs), "{name}");
         git.git(&["rm", "-q", "--cached", name, "dir/file"]);
     }
     let stored = add(&git, "dir/file").await;

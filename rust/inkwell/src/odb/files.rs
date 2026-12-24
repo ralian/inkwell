@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use super::pack::Pack;
 use super::{Object, ObjectStore, ObjectType, OidPrefix, corrupt, hash_object, loose};
 use crate::hash::{HashAlgo, ObjectId};
+use crate::parse::unquote_c_style;
 use crate::tempfile::fs;
 
 /// How deep alternates may refer to further alternates.
@@ -322,7 +323,10 @@ async fn touch(path: &Path) -> io::Result<()> {
 fn parse_alternates(text: &[u8]) -> Vec<PathBuf> {
     text.split(|&b| b == b'\n')
         .filter(|line| !line.is_empty() && !line.starts_with(b"#"))
-        .map(|line| to_path(unquote(line).unwrap_or_else(|| line.to_vec())))
+        .map(|line| {
+            let quoted = unquote_c_style(line).filter(|(_, rest)| rest.is_empty());
+            to_path(quoted.map_or_else(|| line.to_vec(), |(path, _)| path))
+        })
         .collect()
 }
 
@@ -332,44 +336,6 @@ fn to_path(bytes: Vec<u8>) -> PathBuf {
     #[cfg(not(unix))]
     let path = String::from_utf8_lossy(&bytes).into_owned();
     PathBuf::from(path)
-}
-
-/// `unquote_c_style`: the contents of a line that is one quoted string, or
-/// `None` if it is not.
-fn unquote(line: &[u8]) -> Option<Vec<u8>> {
-    let mut rest = line.strip_prefix(b"\"")?.strip_suffix(b"\"")?;
-    let mut out = Vec::with_capacity(rest.len());
-    while let Some((&byte, tail)) = rest.split_first() {
-        rest = tail;
-        if byte == b'"' {
-            return None;
-        }
-        if byte != b'\\' {
-            out.push(byte);
-            continue;
-        }
-        let (&escape, tail) = rest.split_first()?;
-        rest = tail;
-        out.push(match escape {
-            b'a' => 0x07,
-            b'b' => 0x08,
-            b'f' => 0x0c,
-            b'n' => b'\n',
-            b'r' => b'\r',
-            b't' => b'\t',
-            b'v' => 0x0b,
-            b'\\' | b'"' => escape,
-            b'0'..=b'3' => {
-                let (digits, tail) = rest.split_at_checked(2)?;
-                rest = tail;
-                digits.iter().try_fold(escape - b'0', |value, digit| {
-                    matches!(digit, b'0'..=b'7').then(|| value << 3 | (digit - b'0'))
-                })?
-            }
-            _ => return None,
-        });
-    }
-    Some(out)
 }
 
 #[cfg(test)]
