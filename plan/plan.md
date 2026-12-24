@@ -150,7 +150,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Converted components
 
-53 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+54 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
 
 | Project | Components | Rust | Missing | Page |
 |---|---|---|---|---|
@@ -182,6 +182,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `date` | `date` | most formats | `plan/object-name.md` |
 | Git | `ident` | `ident` | asking DNS for the domain | `plan/commit.md` |
 | Git | `hook` | `hook` | running hooks | `plan/commit.md` |
+| Git | `pathspec` | `pathspec` | `attr` magic, pathspecs from a file, sparse index | `plan/pathspec.md` |
 | Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, walking several trees, pathspecs | `plan/object-name.md` |
 | Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |
 | Git | `remote`, `refspec` | `tracking` | everything but finding upstream and push branches | `plan/object-name.md` |

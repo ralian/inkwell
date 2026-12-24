@@ -91,7 +91,7 @@ pub fn verify_path(path: &[u8], mode: u32, protect: &PathProtection) -> Option<P
 }
 
 /// `is_dir_sep`.
-fn is_dir_sep(c: u8) -> bool {
+pub(crate) fn is_dir_sep(c: u8) -> bool {
     c == b'/' || cfg!(windows) && c == b'\\'
 }
 

@@ -343,6 +343,13 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     ("Git", ("hook",), "`hook`", "running hooks", "commit.md"),
     (
         "Git",
+        ("pathspec",),
+        "`pathspec`",
+        "`attr` magic, pathspecs from a file, sparse index",
+        "pathspec.md",
+    ),
+    (
+        "Git",
         ("commit", "tag", "tree-walk"),
         "`object`, `commit`",
         "pretty formats, signatures, walking several trees, pathspecs",

@@ -29,18 +29,18 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-`ink commit` works from end to end (`plan/commit.md`). No other command does, because pathspecs, formatting and printing are not ported. What works is the part of each command between them:
+`ink commit` works from end to end (`plan/commit.md`). No other command does, because walking directories, formatting and printing are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
+| `git add` | adding files by exact path, matching pathspecs, writing blobs and the index (Rust) | walking directories, `.gitignore`, `convert` and `attr` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
 | `git hash-object -w` | bytes of any type; files as blobs (Rust) | `convert`, checking the syntax of trees, commits and tags, streaming |
-| `git ls-tree` | the tree's raw contents by any name; its entries (Rust) | recursion, pathspecs, printing |
+| `git ls-tree` | the tree's raw contents by any name; its entries (Rust) | recursion, matching pathspecs with trees, printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
 | `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist, peeling tags, short IDs | matching patterns, printing |
 | `git update-ref` | updates to objects by any name, deletions, old values, reflogs, checking the new object | `prepare`, hooks |
@@ -80,7 +80,7 @@ blob in the index.
 ```text
 cmd_add                                         [bin] builtin/add.c
 ├─ repo_hold_locked_index                       repository.c → lockfile.c → tempfile.c  ported
-├─ parse_pathspec                               pathspec.c
+├─ parse_pathspec                               pathspec.c                   ported (without `attr`)
 ├─ repo_read_index_preload                      preload-index.c              partly (read on one thread)
 │  └─ repo_read_index                           repository.c                 ported
 │     └─ read_index_from → do_read_index        read-cache.c                 ported
@@ -94,7 +94,7 @@ cmd_add                                         [bin] builtin/add.c
 ├─ fill_directory                               dir.c
 │  └─ read_directory → treat_path               dir.c
 │     ├─ is_excluded (.gitignore)               dir.c → wildmatch.c          wildmatch ported
-│     └─ match_pathspec                         dir.c, pathspec.c
+│     └─ match_pathspec                         dir.c, pathspec.c            ported
 ├─ prune_directory                              [bin]
 ├─ refresh_index                                read-cache.c                 ported
 │  └─ refresh_cache_ent → ie_match_stat         read-cache.c, statinfo.c     ported
@@ -471,7 +471,7 @@ Resolve a tree, walk its entries, and print the ones that match.
 ```text
 cmd_ls_tree                                     [bin] builtin/ls-tree.c
 ├─ repo_get_oid_with_flags                      object-name.c                ported (as in git cat-file)
-├─ parse_pathspec                               pathspec.c
+├─ parse_pathspec                               pathspec.c                   ported (without `attr`)
 ├─ repo_parse_tree_indirect                     tree.c
 │  └─ parse_object → peel commit to its tree    object.c → odb.c             (cat-file read path)
 │     └─ check_object_signature                 object-file.c, hash.c        partly (rehash and compare)
