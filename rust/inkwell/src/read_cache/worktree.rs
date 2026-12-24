@@ -195,11 +195,16 @@ fn empty_blob(algo: HashAlgo) -> ObjectId {
 /// Returns [`DATA_CHANGED`], [`TYPE_CHANGED`] or 0. A file that cannot be
 /// read counts as changed.
 #[maybe_async::maybe_async]
-async fn check_contents(repo: &impl IndexRepository, entry: &CacheEntry, stat: &Stat) -> u32 {
+async fn check_contents(
+    repo: &impl IndexRepository,
+    index: &IndexState,
+    entry: &CacheEntry,
+    stat: &Stat,
+) -> u32 {
     let same = match stat.mode & S_IFMT {
         S_IFREG => {
             let hashed = repo
-                .hash_file(&entry.name, stat, IndexFileOptions::default())
+                .hash_file(index, &entry.name, stat, IndexFileOptions::default())
                 .await;
             hashed.is_ok_and(|oid| oid == entry.oid)
         }
@@ -354,7 +359,7 @@ impl IndexState {
         if options.racy_is_dirty {
             return DATA_CHANGED;
         }
-        check_contents(repo, entry, stat).await
+        check_contents(repo, self, entry, stat).await
     }
 
     /// `ie_modified`: how a file differs from `entry`, reading the file if
@@ -382,7 +387,7 @@ impl IndexState {
         if changed & DATA_CHANGED != 0 && (entry.is_gitlink() || entry.stat.size != 0) {
             return changed;
         }
-        match check_contents(repo, entry, stat).await {
+        match check_contents(repo, self, entry, stat).await {
             0 => 0,
             contents => changed | contents,
         }
@@ -400,7 +405,7 @@ impl IndexState {
             };
             let stat = Stat::from(&metadata);
             if match_stat_basic(repo, entry, &stat).await == 0
-                && check_contents(repo, entry, &stat).await != 0
+                && check_contents(repo, self, entry, &stat).await != 0
             {
                 self.entries[i].stat.size = 0;
             }
@@ -671,9 +676,11 @@ impl IndexState {
         entry.oid = if options.intent_to_add {
             repo.write_object(ObjectType::Blob, b"").await?
         } else {
-            index_path(repo, name, stat, options).await.map_err(|e| {
-                io::Error::new(e.kind(), format!("unable to index file '{shown}': {e}"))
-            })?
+            index_path(repo, self, name, stat, options)
+                .await
+                .map_err(|e| {
+                    io::Error::new(e.kind(), format!("unable to index file '{shown}': {e}"))
+                })?
         };
         entry.flags |= CE_ADDED;
         let was_same = merged.filter(|_| !options.renormalize).is_some_and(|pos| {
@@ -723,6 +730,7 @@ impl IndexState {
 #[maybe_async::maybe_async]
 async fn index_path(
     repo: &impl IndexRepository,
+    index: &IndexState,
     name: &[u8],
     stat: &Stat,
     options: &AddFileOptions,
@@ -747,7 +755,7 @@ async fn index_path(
                 write_object: !options.pretend,
                 renormalize: options.renormalize,
             };
-            repo.hash_file(name, stat, file_options).await
+            repo.hash_file(index, name, stat, file_options).await
         }
     }
 }

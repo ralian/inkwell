@@ -9,7 +9,7 @@ use inkwell::hash::{HashAlgo, ObjectId};
 use inkwell::hex_ll::hex_to_bytes;
 use inkwell::lockfile::LockRepository;
 use inkwell::odb::{ObjectStore, ObjectType, OidPrefix};
-use inkwell::read_cache::{IndexConfig, IndexFileOptions, IndexRepository};
+use inkwell::read_cache::{IndexConfig, IndexFileOptions, IndexRepository, IndexState};
 use inkwell::statinfo::Stat;
 use inkwell::tempfile::SharedRepository;
 
@@ -186,6 +186,7 @@ impl IndexRepository for Repo {
 
     async fn hash_file(
         &self,
+        _index: &IndexState,
         path: &[u8],
         _stat: &Stat,
         options: IndexFileOptions,

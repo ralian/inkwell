@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::config::{
     Config, ConfigEnv, ConfigError, ConfigRepo, ReadConfigError, is_missing, path_to_bytes,
 };
+use crate::convert::Conversion;
 use crate::parse;
 use crate::read_cache::IndexConfig;
 use crate::refs::FileRefOptions;
@@ -26,9 +27,10 @@ use crate::tempfile::fs;
 pub use format::RepositoryFormat;
 use git_dir::{common_dir, head_branch, is_git_directory, read_gitfile};
 
-/// Variables that change where a repository keeps its data in ways that
-/// [`Repository`] cannot follow.
-const UNSUPPORTED_VARS: [&str; 8] = [
+/// Variables that change where a repository has its data or attributes in
+/// ways that [`Repository`] cannot follow.
+const UNSUPPORTED_VARS: [&str; 9] = [
+    "GIT_ATTR_SOURCE",
     "GIT_COMMON_DIR",
     "GIT_OBJECT_DIRECTORY",
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
@@ -252,6 +254,8 @@ pub struct Discovered {
     pub format: RepositoryFormat,
     /// All settings that apply to the repository.
     pub config: Config,
+    /// The settings that convert files.
+    pub conversion: Conversion,
 }
 
 /// A git directory with its format, and the work tree that belongs to it.
@@ -318,6 +322,7 @@ impl Discovered {
         };
         let config = Config::read(&env.config, Some(&repo)).await?;
         Ok(Self {
+            conversion: Conversion::from_config(&config, &env.config).await?,
             config,
             git_dir,
             common_dir,
@@ -348,7 +353,8 @@ impl Discovered {
         let algo = self.format.hash_algo;
         let repo = Repository::open(&self.git_dir, worktree, algo, index, refs).await;
         let repo = repo.map_err(io_error(&self.git_dir))?;
-        Ok(repo.with_index_file(self.index_file.clone()))
+        let repo = repo.with_index_file(self.index_file.clone());
+        Ok(repo.with_conversion(self.conversion.clone()))
     }
 }
 

@@ -4,7 +4,8 @@ Status: **decided, not ported.** Files are converted as in git, including
 filters. Filters, and Git LFS in particular, are wanted soon, so they come
 right after line endings.
 
-Until then `Repository` refuses files that attributes could affect; see
+Until then `inkwell::convert` only has the settings that turn conversions on,
+and `Repository` refuses files that they or attributes could affect; see
 `plan/repository.md`.
 
 ## Order
@@ -48,9 +49,9 @@ work tree) is needed when `entry` writes files, for `git switch` and
 
 ## Changes to what exists
 
-- **`IndexRepository::hash_file` needs the index.** With `text=auto`, git
-  leaves CRLF alone if the indexed blob already has it, and it can read
-  `.gitattributes` from the index.
+- **`IndexRepository::hash_file` gets the index**, so far only to look for
+  `.gitattributes`. It also has to read them from there. With `text=auto`, git
+  leaves CRLF alone if the indexed blob already has it.
 - **Filter processes need an owner.** Git keeps them in a global table until
   it exits. Here a value should own them, so that dropping it stops them.
 - **The caller passes the filter settings**, as it does all configuration.

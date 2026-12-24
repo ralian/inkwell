@@ -9,6 +9,7 @@
 
 mod common;
 
+use std::io::ErrorKind;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
@@ -288,4 +289,119 @@ async fn a_found_repository_can_be_used() {
     index.write_locked(&repo, lock, &options).await.unwrap();
     assert!(git.path("other-index").exists());
     assert_eq!(git.git(&["ls-files"]), "dir/file");
+}
+
+/// Add a file to a new index, as `git add` does. `None` if it is refused.
+#[maybe_async::maybe_async]
+async fn add(git: &Repo, name: &str) -> Option<String> {
+    let repo = find(git, "").await.unwrap().open().await.unwrap();
+    let options = ReadOptions::default();
+    let index = IndexState::read(repo.hash_algo(), repo.index_file(), &options).await;
+    let mut index = index.unwrap();
+    let options = AddFileOptions::default();
+    match index.add_file(&repo, name.as_bytes(), &options).await {
+        Ok(_) => {
+            let pos = index.name_pos(name.as_bytes()).unwrap();
+            Some(index.entries()[pos].oid.to_string())
+        }
+        Err(error) => {
+            assert_eq!(error.kind(), ErrorKind::Unsupported, "{error}");
+            None
+        }
+    }
+}
+
+#[maybe_async::test(feature = "sync", async(not(feature = "sync"), tokio::test))]
+async fn stored_contents_never_differ_from_git() {
+    const CONTENTS: [&str; 10] = [
+        "",
+        "one\n",
+        "one\r\n",
+        "one\r\ntwo\n",
+        "\r\n\0",
+        "\r\n\r",
+        "\r\r\n",
+        "a\rb",
+        "\r\n\x01\x02",
+        "no line break",
+    ];
+    let git = Repo::new("setup-convert", HashAlgo::Sha1);
+    for (i, contents) in CONTENTS.iter().enumerate() {
+        git.write(&i.to_string(), contents.as_bytes());
+    }
+    let names: Vec<_> = (0..CONTENTS.len()).map(|i| i.to_string()).collect();
+    for (auto, safe, expected) in [
+        ("false", "true", 10),
+        ("true", "false", 7),
+        ("INPUT", "warn", 7),
+        ("true", "true", 6),
+    ] {
+        let config = format!("[core]\nautocrlf = {auto}\nsafecrlf = {safe}\n");
+        git.write(".gitconfig", config.as_bytes());
+        let mut stored = 0;
+        for name in &names {
+            let Some(oid) = add(&git, name).await else {
+                continue;
+            };
+            assert_eq!(git.git(&["hash-object", name]), oid, "{config}{name}");
+            stored += 1;
+        }
+        assert_eq!(stored, expected, "{config}");
+    }
+}
+
+#[maybe_async::test(feature = "sync", async(not(feature = "sync"), tokio::test))]
+async fn all_attributes_are_noticed() {
+    let mut git = Repo::new("setup-attributes", HashAlgo::Sha1);
+    git.write("dir/file", b"one\r\n");
+    git.write("attributes", b"* text\n");
+    let as_is = git.git(&["hash-object", "--no-filters", "dir/file"]);
+    let stored = add(&git, "dir/file").await;
+    assert_eq!(stored.as_ref(), Some(&as_is));
+
+    // Each of these makes git convert the file.
+    for config in [
+        "attributesFile = ~/attributes",
+        "attributesFile = attributes",
+    ] {
+        git.write(".gitconfig", format!("[core]\n{config}\n").as_bytes());
+        assert_ne!(git.git(&["hash-object", "dir/file"]), as_is);
+        let stored = add(&git, "dir/file").await;
+        assert_eq!(stored, None, "{config}");
+    }
+    git.write(".gitconfig", b"");
+    git.write(".config/git/attributes", b"* text\n");
+    assert_ne!(git.git(&["hash-object", "dir/file"]), as_is);
+    let stored = add(&git, "dir/file").await;
+    assert_eq!(stored, None);
+
+    // An empty file or another one in its place has no effect.
+    git.write(".gitconfig", b"[core]\nattributesFile = /dev/null\n");
+    assert_eq!(git.git(&["hash-object", "dir/file"]), as_is);
+    let stored = add(&git, "dir/file").await;
+    assert_eq!(stored.as_ref(), Some(&as_is));
+
+    git.write(".gitconfig", b"[attr]\ntree = HEAD\n");
+    std::fs::remove_file(git.path(".config/git/attributes")).unwrap();
+    let stored = add(&git, "dir/file").await;
+    assert_eq!(stored, None);
+    git.write(".gitconfig", b"");
+
+    // Only in the index.
+    for name in [".gitattributes", "dir/.gitattributes"] {
+        git.write(name, b"* text\n");
+        git.git(&["add", name]);
+        std::fs::remove_file(git.path(name)).unwrap();
+        let stored = add(&git, "dir/file").await;
+        assert_eq!(stored, None, "{name}");
+        git.git(&["add", "dir/file"]);
+        assert!(!git.git(&["ls-files", "-s", "dir/file"]).contains(&as_is));
+        git.git(&["rm", "-q", "--cached", name, "dir/file"]);
+    }
+    let stored = add(&git, "dir/file").await;
+    assert_eq!(stored, Some(as_is));
+
+    git.env = vec![("GIT_ATTR_SOURCE", "HEAD".into())];
+    let error = find(&git, "").await.unwrap_err();
+    assert!(matches!(error, SetupError::Environment { .. }));
 }

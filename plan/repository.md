@@ -43,16 +43,20 @@ The index can only be used through names such as `:path`.
   - Git also parses the object and verifies its ID. `Repository` does neither.
   - `repo.refs()` gives the ref store itself, which checks no objects.
 - **Contents are not converted.** `convert` and `attr` are not ported yet; see
-  `plan/convert.md`.
-  `hash_file` fails with `Unsupported` if `info/attributes`, or a
-  `.gitattributes` in the work tree from the top down to the file, exists,
-  even if none of its lines apply. `refresh` then reports a file whose stat
-  data changed as needing an update, since it cannot compare the contents.
-- **Some conversions are not noticed.** `core.autocrlf`, the file named by
-  `core.attributesFile` (by default `~/.config/git/attributes`), the system's
-  `gitattributes`, and a `.gitattributes` that is in the index but not in the
-  work tree must not apply. If one does, the stored contents differ from
-  git's.
+  `plan/convert.md`. `hash_file` fails with `Unsupported` where git might store
+  something else:
+  - `info/attributes`, or a `.gitattributes` from the top down to the file, in
+    the work tree or the index, exists, even if none of its lines apply.
+  - `core.autocrlf` is on, and the file has a CRLF and does not look binary, or
+    `core.safecrlf` is `true` and it has any line break.
+  - The user's or the system's attributes file is not empty, or `attr.tree` is
+    set.
+
+  `refresh` then reports a file whose stat data changed as needing an update,
+  since it cannot compare the contents.
+- **The last two need `with_conversion`**, which `Discovered::open` calls with
+  the settings from the configuration. A `Repository` that is opened with paths
+  does not notice them, and can store other contents than git.
 - **Submodules.** One with a `.git` cannot be added, and `refresh` reports it
   as changed. Finding its commit needs `.git` files that name another
   directory.

@@ -29,9 +29,10 @@ the user.
 
 - **Only the last value of a key is checked**, when it is asked for. Git also
   refuses earlier values of some `core` settings.
-- **The system's file is `/etc/gitconfig`**, or `GIT_CONFIG_SYSTEM`. Git has the
-  path built in, so with a git in another prefix, such as Homebrew's, set the
-  variable. There is no default on Windows.
+- **The system's files are `/etc/gitconfig`**, or `GIT_CONFIG_SYSTEM`, **and
+  `/etc/gitattributes`**. Git has the paths built in, so one in another prefix,
+  such as Homebrew's, has them elsewhere. Only the first can be changed with a
+  variable. There are no defaults on Windows.
 - **`%(prefix)/` paths** are an error in `include.path` and never match in a
   condition, since git's prefix is not known.
 - **A relative `includeIf` condition from the command line is an error.** Git

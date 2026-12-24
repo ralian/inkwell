@@ -19,6 +19,7 @@ pub mod cache_tree;
 pub mod collections;
 pub mod commit_reach;
 pub mod config;
+pub mod convert;
 pub mod csum_file;
 pub mod ctype;
 pub mod date;

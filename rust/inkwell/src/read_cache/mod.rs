@@ -147,11 +147,13 @@ pub trait IndexRepository: ObjectStore {
     /// `index_fd`: the blob ID of a regular file in the work tree, after
     /// `convert_to_git` (line endings and filters).
     ///
+    /// * `index`: the index, which can have attributes for the file.
     /// * `path`: the entry name.
     /// * `stat`: from `lstat`.
     /// * `options`: whether to store the blob and to renormalize.
     async fn hash_file(
         &self,
+        index: &IndexState,
         path: &[u8],
         stat: &Stat,
         options: IndexFileOptions,

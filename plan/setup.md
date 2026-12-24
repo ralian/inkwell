@@ -34,8 +34,8 @@ let names = NameSettings::from_config(repo.hash_algo(), found.config.entries())?
 - **Some variables are refused**, because `Repository` expects everything at its
   usual place: `GIT_COMMON_DIR`, `GIT_OBJECT_DIRECTORY`,
   `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_NAMESPACE`, `GIT_SHALLOW_FILE`,
-  `GIT_REF_STORAGE_FORMAT`, `GIT_REFERENCE_BACKEND` and
-  `GIT_OBJECT_STORAGE_FORMAT`.
+  `GIT_REF_STORAGE_FORMAT`, `GIT_REFERENCE_BACKEND`,
+  `GIT_OBJECT_STORAGE_FORMAT` and `GIT_ATTR_SOURCE`.
 - **Values of extensions are checked by `open`**, not `find`. It refuses refs or
   objects that are not in files, and `compatObjectFormat`. `Repository::open`
   refuses linked work trees, which `find` does find.

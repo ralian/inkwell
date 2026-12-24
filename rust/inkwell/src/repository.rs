@@ -10,10 +10,13 @@ use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::convert::{Conversion, unsupported};
 use crate::hash::{HashAlgo, ObjectId};
 use crate::lockfile::LockRepository;
 use crate::odb::{FileStore, ObjectStore, ObjectType, OidPrefix, hash_object};
-use crate::read_cache::{IndexConfig, IndexFileOptions, IndexRepository, worktree_path};
+use crate::read_cache::{
+    IndexConfig, IndexFileOptions, IndexRepository, IndexState, worktree_path,
+};
 use crate::refs::{
     Change, FileRefOptions, FileRefStore, RefError, RefList, RefStore, RefUpdate, RefValue,
     ReflogEntry, resolve_ref,
@@ -80,14 +83,14 @@ use crate::tempfile::{SharedRepository, fs};
 ///   these checks.
 /// - **Contents are not converted.** Line endings, filters and `ident` need
 ///   git's `convert` and `attr`, which are not ported. If a
-///   `.gitattributes` file in the work tree or `info/attributes` could
-///   apply to a file, hashing it fails with
+///   `.gitattributes` file in the work tree or the index, or
+///   `info/attributes`, could apply to a file, hashing it fails with
 ///   [`io::ErrorKind::Unsupported`].
-/// - **Other sources of attributes are not noticed.** Git also reads
-///   `core.autocrlf`, `core.attributesFile` (by default
-///   `~/.config/git/attributes`), the system's `gitattributes`, and a
-///   `.gitattributes` that is in the index but missing from the work tree.
-///   If one of them applies, the stored contents differ from git's.
+/// - **Settings that convert files must be passed** to
+///   [`Repository::with_conversion`]: `core.autocrlf` and the attributes files
+///   of the user and the system. Without it they are not noticed, and the
+///   stored contents can differ from git's.
+///   [`Discovered::open`](crate::setup::Discovered::open) does this.
 /// - **Submodules with a repository are not supported.** Adding one fails
 ///   with [`io::ErrorKind::Unsupported`], and refreshing reports it as
 ///   changed.
@@ -100,6 +103,7 @@ pub struct Repository<O = FileStore, R = FileRefStore> {
     index_file: PathBuf,
     worktree: PathBuf,
     config: IndexConfig,
+    conversion: Conversion,
 }
 
 impl Repository {
@@ -163,6 +167,7 @@ impl<O: ObjectStore, R: RefStore> Repository<O, R> {
             git_dir,
             worktree: fs::canonicalize(worktree).await?,
             config,
+            conversion: Conversion::default(),
         })
     }
 
@@ -219,6 +224,14 @@ impl<O, R> Repository<O, R> {
         Self { index_file, ..self }
     }
 
+    /// The same repository, refusing files that these settings would convert.
+    /// Without this, only attributes in the repository are noticed.
+    ///
+    /// * `conversion`: the settings, from the configuration.
+    pub fn with_conversion(self, conversion: Conversion) -> Self {
+        Self { conversion, ..self }
+    }
+
     /// The object store.
     pub fn objects(&self) -> &O {
         &self.objects
@@ -251,8 +264,9 @@ impl<O, R> Repository<O, R> {
 
     /// Fail if an attributes file could change how `name` is stored.
     #[maybe_async::maybe_async]
-    async fn check_no_attributes(&self, name: &[u8]) -> io::Result<()> {
+    async fn check_no_attributes(&self, index: &IndexState, name: &[u8]) -> io::Result<()> {
         const ATTRIBUTES: &str = ".gitattributes";
+        self.conversion.check_attributes(&self.worktree).await?;
         let slashes = name.iter().enumerate().filter(|&(_, &byte)| byte == b'/');
         let dirs = slashes.map(|(end, _)| worktree_path(&self.worktree, &name[..end]));
         let files = [
@@ -264,10 +278,19 @@ impl<O, R> Repository<O, R> {
             .chain(dirs.map(|dir| dir.join(ATTRIBUTES)))
         {
             if exists(&file).await? {
-                return Err(io::Error::new(
-                    io::ErrorKind::Unsupported,
-                    format!("attributes are not supported: {}", file.display()),
-                ));
+                let file = file.display();
+                return Err(unsupported(format!("attributes are not supported: {file}")));
+            }
+        }
+        // Git uses those in the index for directories that have no file.
+        let slashes = name.iter().enumerate().filter(|&(_, &byte)| byte == b'/');
+        let dirs = slashes.map(|(end, _)| &name[..=end]);
+        for dir in std::iter::once(&b""[..]).chain(dirs) {
+            let file = [dir, ATTRIBUTES.as_bytes()].concat();
+            if !index.name_is_other(&file) {
+                let file = file.escape_ascii();
+                let reason = format!("attributes are not supported: {file} in the index");
+                return Err(unsupported(reason));
             }
         }
         Ok(())
@@ -363,12 +386,14 @@ impl<O: ObjectStore, R: RefStore> IndexRepository for Repository<O, R> {
     /// files that would be converted are refused.
     async fn hash_file(
         &self,
+        index: &IndexState,
         path: &[u8],
         _stat: &Stat,
         options: IndexFileOptions,
     ) -> io::Result<ObjectId> {
-        self.check_no_attributes(path).await?;
+        self.check_no_attributes(index, path).await?;
         let data = fs::read(&worktree_path(&self.worktree, path)).await?;
+        self.conversion.check_line_endings(&data)?;
         if options.write_object {
             self.write_object(ObjectType::Blob, &data).await
         } else {

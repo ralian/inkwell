@@ -19,6 +19,11 @@ pub struct ConfigEnv {
     pub global: Vec<PathBuf>,
     /// The settings of `git -c` and `GIT_CONFIG_COUNT`, which are read last.
     pub overrides: Vec<ConfigEntry>,
+    /// The system's attributes file. It may not exist.
+    pub system_attributes: Option<PathBuf>,
+    /// The user's attributes file, unless `core.attributesFile` names
+    /// another. It may not exist.
+    pub global_attributes: Option<PathBuf>,
     /// The home directory, for paths that start with `~/`.
     pub home: Option<PathBuf>,
     /// The name of this computer, for `includeIf.hostname:`.
@@ -30,8 +35,9 @@ impl ConfigEnv {
     /// `git_config_from_parameters`: what git uses with these environment
     /// variables.
     ///
-    /// The system's file is `/etc/gitconfig` unless `GIT_CONFIG_SYSTEM` is
-    /// set. A git that was built for another prefix has it elsewhere.
+    /// The system's files are `/etc/gitconfig`, unless `GIT_CONFIG_SYSTEM` is
+    /// set, and `/etc/gitattributes`. A git that was built for another prefix
+    /// has them elsewhere.
     ///
     /// * `var`: the value of a variable, usually `|name| std::env::var_os(name)`.
     pub fn from_vars(var: impl Fn(&str) -> Option<OsString>) -> Result<Self, ReadConfigError> {
@@ -42,11 +48,16 @@ impl ConfigEnv {
             reason,
         };
 
-        const NO_SYSTEM: &str = "GIT_CONFIG_NOSYSTEM";
-        let no_system = bytes(NO_SYSTEM).map(|value| parse::maybe_bool(Some(&value)));
-        let no_system = no_system.unwrap_or(Some(false));
-        let no_system = no_system.ok_or_else(|| bad(NO_SYSTEM, "must be a boolean"))?;
+        let flag = |name| match bytes(name) {
+            None => Ok(false),
+            Some(value) => {
+                parse::maybe_bool(Some(&value)).ok_or_else(|| bad(name, "must be a boolean"))
+            }
+        };
+        let no_system = flag("GIT_CONFIG_NOSYSTEM")?;
+        let no_system_attributes = flag("GIT_ATTR_NOSYSTEM")?;
         let default = cfg!(unix).then(|| "/etc/gitconfig".into());
+        let system_attributes = cfg!(unix).then(|| "/etc/gitattributes".into());
         let system = path("GIT_CONFIG_SYSTEM").or(default);
 
         let home = path("HOME");
@@ -54,6 +65,7 @@ impl ConfigEnv {
         let home = home.or_else(|| path("USERPROFILE"));
         let xdg = path("XDG_CONFIG_HOME").filter(|dir| !dir.as_os_str().is_empty());
         let xdg = xdg.or_else(|| Some(home.as_ref()?.join(".config")));
+        let global_attributes = xdg.as_ref().map(|dir| dir.join("git/attributes"));
         let global = match path("GIT_CONFIG_GLOBAL") {
             Some(file) => vec![file],
             None => {
@@ -84,6 +96,8 @@ impl ConfigEnv {
             system: system.filter(|_| !no_system),
             global,
             overrides,
+            system_attributes: system_attributes.filter(|_| !no_system_attributes),
+            global_attributes,
             home,
             hostname: hostname(),
         })
