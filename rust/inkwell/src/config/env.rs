@@ -160,7 +160,7 @@ fn home_of(_user: &[u8]) -> Option<PathBuf> {
 
 /// `gethostname`.
 #[cfg(unix)]
-fn hostname() -> Option<Vec<u8>> {
+pub(crate) fn hostname() -> Option<Vec<u8>> {
     let mut buffer = [0u8; 257];
     // SAFETY: the pointer is valid for the given length, which leaves a zero
     // at the end.
@@ -170,6 +170,6 @@ fn hostname() -> Option<Vec<u8>> {
 }
 
 #[cfg(not(unix))]
-fn hostname() -> Option<Vec<u8>> {
+pub(crate) fn hostname() -> Option<Vec<u8>> {
     None
 }

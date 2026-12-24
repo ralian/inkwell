@@ -17,6 +17,7 @@ use crate::parse;
 use crate::tempfile::fs;
 
 pub use env::ConfigEnv;
+pub(crate) use env::hostname;
 pub use read::ConfigRepo;
 
 /// A setting as `git config --list -z` prints it: the key, with its section

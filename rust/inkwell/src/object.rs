@@ -102,14 +102,21 @@ impl Commit {
 
     /// `format_subject`: the first paragraph of the message as one line.
     pub fn subject(&self) -> Vec<u8> {
-        let lines = self.message.split(|&byte| byte == b'\n');
-        let lines = lines.map(|line| line.trim_ascii_end());
-        let lines: Vec<_> = lines
-            .skip_while(|line| line.is_empty())
-            .take_while(|line| !line.is_empty())
-            .collect();
-        lines.join(&b' ')
+        subject(&self.message)
     }
+}
+
+/// `format_subject`: the first paragraph of a message as one line.
+///
+/// * `message`: the message of a commit.
+pub fn subject(message: &[u8]) -> Vec<u8> {
+    let lines = message.split(|&byte| byte == b'\n');
+    let lines = lines.map(|line| line.trim_ascii_end());
+    let lines: Vec<_> = lines
+        .skip_while(|line| line.is_empty())
+        .take_while(|line| !line.is_empty())
+        .collect();
+    lines.join(&b' ')
 }
 
 impl Tag {

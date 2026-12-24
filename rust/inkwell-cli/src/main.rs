@@ -1,8 +1,29 @@
 //! `ink`, the command-line tool for inkwell.
 
-use clap::Parser;
-// No command uses the library yet; this links it anyway.
-use inkwell as _;
+mod commit;
+mod editor;
+
+use std::error::Error;
+use std::fmt;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+/// What a command gives back: its exit status, or why it failed.
+type Outcome = Result<ExitCode, Box<dyn Error>>;
+
+/// Why a command stopped without anything being wrong with the repository.
+/// Git then exits with status 1.
+#[derive(Debug)]
+struct Abort(String);
+
+impl fmt::Display for Abort {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Error for Abort {}
 
 /// Command-line tool for inkwell.
 #[derive(Parser)]
@@ -13,8 +34,26 @@ use inkwell as _;
     // clap's default help leaves out the version.
     help_template = "{name} {version}\n{about-with-newline}\n{usage-heading} {usage}\n\n{all-args}"
 )]
-struct Cli {}
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
 
-fn main() {
-    Cli::parse();
+#[derive(Subcommand)]
+enum Command {
+    Commit(commit::Args),
+}
+
+fn main() -> ExitCode {
+    let outcome = match Cli::parse().command {
+        Command::Commit(args) => commit::run(&args),
+    };
+    outcome.unwrap_or_else(|error| {
+        if error.is::<Abort>() {
+            eprintln!("{error}");
+            return ExitCode::FAILURE;
+        }
+        eprintln!("fatal: {error}");
+        ExitCode::from(128)
+    })
 }

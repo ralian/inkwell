@@ -29,12 +29,12 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-No command works from end to end, because pathspecs, formatting and printing are not ported. What works is the part of each command between them:
+`ink commit` works from end to end (`plan/commit.md`). No other command does, because pathspecs, formatting and printing are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
 | `git add` | adding files by exact path, writing blobs and the index (Rust) | pathspecs, walking directories, `.gitignore`, `convert` and `attr` |
-| `git commit` | reading and refreshing the index, writing its trees, (Rust); storing a commit the caller has formatted, moving the branch with its reflog | formatting the commit, `ident`, hooks, the summary |
+| `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
@@ -55,9 +55,8 @@ So these workflows are possible:
    read back the same after `git gc`.
 2. **Stage files and write a tree.** `repository::Repository` does this
    without git (`tests/repository.rs`).
-3. **Commit.** Steps 2 and 1, with a commit that the caller formats. Then
-   `Repository` moves the branch that `HEAD` points to, if it is still at the
-   parent commit (`tests/repository.rs`). Python can do this too, but has to
+3. **Commit.** `ink commit`, or step 2 and `commit::NewCommit`, which moves the
+   branch that `HEAD` points to, if it is still at the parent commit. Python can do this too, but has to
    write the trees itself (`tests/test_repository.py`).
 4. **Manage refs.** Create, move, delete and list branches and tags, and read
    reflogs, in Rust or Python.
@@ -68,8 +67,8 @@ So these workflows are possible:
 What unblocks the most, in order:
 
 - **`tree-walk`, `tree` and `commit`**: parsing is done (`object`). Walking
-  several trees at once and formatting commits remain. They finish `ls-tree`,
-  `cat-file` and `commit`, and `unpack-trees` needs them.
+  several trees at once and formatting commits remain. They finish `ls-tree`
+  and `cat-file`, and `unpack-trees` needs them.
 - **`attr` and `convert`** (line endings, then filters; `plan/convert.md`) make
   `add` and `hash-object` safe in any repository, with Git LFS too.
 
@@ -156,18 +155,18 @@ cmd_commit                                      [bin] builtin/commit.c
 │  │     └─ odb_write_object_ext(OBJ_TREE)      odb.c                        ported (as in git add)
 │  └─ write_locked_index                        read-cache.c                 ported
 ├─ prepare_to_commit                            [bin]
-│  ├─ determine_author_info → fmt_ident         ident.c, date.c
-│  ├─ run_commit_hook("pre-commit")             hook.c → run-command.c
-│  ├─ strbuf_stripspace                         strbuf.c
-│  ├─ run_commit_hook("prepare-commit-msg")
-│  ├─ launch_editor  (no -m)                    excluded (editor)
-│  └─ run_commit_hook("commit-msg")
-├─ cleanup_message                              [bin] → strbuf.c
+│  ├─ determine_author_info → fmt_ident         ident.c, date.c              ported
+│  ├─ run_commit_hook("pre-commit")             hook.c → run-command.c       refused
+│  ├─ strbuf_stripspace                         strbuf.c                     ported
+│  ├─ run_commit_hook("prepare-commit-msg")                                  refused
+│  ├─ launch_editor  (no -m)                    editor.c                     ported (`ink`)
+│  └─ run_commit_hook("commit-msg")                                          refused
+├─ cleanup_message                              [bin] → strbuf.c             ported
 ├─ commit_list_insert(current_head)             commit.c
 ├─ commit_tree_extended                         commit.c
-│  ├─ write_commit_tree                         (tree, parent, author, committer, message)
-│  ├─ sign_buffer  (-S only)                    gpg-interface.c
-│  ├─ verify_utf8                               utf8.c
+│  ├─ write_commit_tree                         (tree, parent, author, committer, message)  ported
+│  ├─ sign_buffer  (-S only)                    gpg-interface.c              refused
+│  ├─ ensure_utf8                               commit.c                     ported
 │  └─ odb_write_object_ext(OBJ_COMMIT)          odb.c                        ported (as in git add)
 ├─ update_head_with_reflog                      sequencer.c
 │  ├─ ref_transaction_begin                     refs.c                       ported
@@ -183,8 +182,8 @@ cmd_commit                                      [bin] builtin/commit.c
 ├─ unlink(MERGE_HEAD, MERGE_MSG, SQUASH_MSG, …) path.c
 ├─ repo_rerere                                  rerere.c
 ├─ run_auto_maintenance                         run-command.c                (spawns git maintenance)
-├─ run_commit_hook("post-commit")               hook.c
-└─ print_commit_summary                         sequencer.c → log-tree.c, diff.c
+├─ run_commit_hook("post-commit")               hook.c                       refused
+└─ print_commit_summary                         sequencer.c → log-tree.c, diff.c  partly (no statistics)
 ```
 
 **Components:** everything `git add` reads with, plus `object-name`,

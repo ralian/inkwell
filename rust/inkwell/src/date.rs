@@ -251,6 +251,12 @@ mod zone {
 struct Text<'a>(&'a [u8]);
 
 impl<'a> Text<'a> {
+    /// The text up to the first NUL byte.
+    fn new(text: &'a [u8]) -> Self {
+        let end = text.iter().position(|&byte| byte == 0);
+        Self(&text[..end.unwrap_or(text.len())])
+    }
+
     fn at(self, index: usize) -> u8 {
         self.0.get(index).copied().unwrap_or(0)
     }
@@ -546,7 +552,7 @@ fn match_tz(date: Text<'_>, offset: &mut Option<i32>) -> usize {
 }
 
 /// `match_object_header_date`: a time as in objects, such as `0 +0000`.
-fn match_object_header_date(date: Text<'_>) -> Option<u64> {
+fn match_object_header_date(date: Text<'_>) -> Option<(u64, i32)> {
     if !date.at(0).is_ascii_digit() {
         return None;
     }
@@ -555,17 +561,20 @@ fn match_object_header_date(date: Text<'_>) -> Option<u64> {
     if date.at(end) != b' ' || time == u64::MAX || !sign {
         return None;
     }
-    let (_, len) = date.skip(end + 2).number();
+    let (zone, len) = date.skip(end + 2).number();
     let ends = matches!(date.at(end + 2 + len), 0 | b'\n');
-    (len == 4 && ends).then_some(time)
+    let offset = (zone / 100 * 60 + zone % 100) as i32;
+    let west = date.at(end + 1) == b'-';
+    (len == 4 && ends).then_some((time, if west { -offset } else { offset }))
 }
 
-/// `parse_date_basic`: a date and time that is given in full.
-fn parse_date_basic(text: Text<'_>, now: i64) -> Option<u64> {
+/// `parse_date_basic`: a date and time that is given in full, and its zone in
+/// minutes east of UTC.
+fn parse_date_basic(text: Text<'_>, now: i64) -> Option<(u64, i32)> {
     if text.at(0) == b'@'
-        && let Some(time) = match_object_header_date(text.skip(1))
+        && let Some(date) = match_object_header_date(text.skip(1))
     {
-        return Some(time);
+        return Some(date);
     }
     let mut tm = Tm::UNKNOWN;
     let mut offset = None;
@@ -592,14 +601,15 @@ fn parse_date_basic(text: Text<'_>, now: i64) -> Option<u64> {
         || (time - zone::to_time(&Tm { dst: -1, ..tm })) / 60,
         i64::from,
     );
+    let zone = i32::try_from(offset).ok()?;
     if in_seconds {
-        return u64::try_from(time).ok();
+        return Some((u64::try_from(time).ok()?, zone));
     }
     let time = time - offset * 60;
     if time < 0 && offset > 0 || time > TIMESTAMP_MAX && offset < 0 {
         return None;
     }
-    Some(time as u64)
+    Some((time as u64, zone))
 }
 
 /// The state of `approxidate_str`.
@@ -800,6 +810,36 @@ impl Approximate {
     }
 }
 
+/// `time`: the current time in seconds since the epoch.
+pub fn current_time() -> u64 {
+    let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
+    elapsed.map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// `parse_date`: a date and time in full, as in `GIT_AUTHOR_DATE`, in seconds
+/// since the epoch, and its time zone in minutes east of UTC. `None` if it is
+/// not understood.
+///
+/// * `text`: the date, such as `2008-02-14 20:30:45 -0500` or
+///   `@1700000000 +0100`.
+/// * `now`: the current time in seconds since the epoch, or `None` to ask
+///   the system.
+pub fn parse_date(text: &[u8], now: Option<u64>) -> Option<(u64, i32)> {
+    let now = i64::try_from(now.unwrap_or_else(current_time)).ok()?;
+    parse_date_basic(Text::new(text), now)
+}
+
+/// `datestamp`: the process's time zone at some time, in minutes east of UTC.
+///
+/// * `time`: seconds since the epoch.
+pub fn local_offset(time: u64) -> i32 {
+    let offset = i64::try_from(time).ok().and_then(|time| {
+        let local = tm_to_time(&zone::local(time)?)?;
+        i32::try_from((local - time) / 60).ok()
+    });
+    offset.unwrap_or(0)
+}
+
 /// `approxidate_careful`: a time in seconds since the epoch, or `None` if
 /// nothing in the text could be understood.
 ///
@@ -810,14 +850,9 @@ impl Approximate {
 /// Times without a zone are in the process's time zone on Unix, and in UTC
 /// elsewhere. Times before 1970 give 0.
 pub fn approxidate(text: &[u8], now: Option<u64>) -> Option<u64> {
-    let end = text.iter().position(|&byte| byte == 0);
-    let text = Text(&text[..end.unwrap_or(text.len())]);
-    let now = now.unwrap_or_else(|| {
-        let elapsed = SystemTime::now().duration_since(UNIX_EPOCH);
-        elapsed.map_or(0, |elapsed| elapsed.as_secs())
-    });
-    let now = i64::try_from(now).ok()?;
-    if let Some(time) = parse_date_basic(text, now) {
+    let text = Text::new(text);
+    let now = i64::try_from(now.unwrap_or_else(current_time)).ok()?;
+    if let Some((time, _)) = parse_date_basic(text, now) {
         return Some(time);
     }
     let local = zone::local(now)?;

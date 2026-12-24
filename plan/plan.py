@@ -338,12 +338,14 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "replaced objects, re-encoding messages",
         "object-name.md",
     ),
-    ("Git", ("date",), "`date`", "strict parsing, most formats", "object-name.md"),
+    ("Git", ("date",), "`date`", "most formats", "object-name.md"),
+    ("Git", ("ident",), "`ident`", "asking DNS for the domain", "commit.md"),
+    ("Git", ("hook",), "`hook`", "running hooks", "commit.md"),
     (
         "Git",
         ("commit", "tag", "tree-walk"),
-        "`object`",
-        "formatting, signatures, walking several trees, pathspecs",
+        "`object`, `commit`",
+        "pretty formats, signatures, walking several trees, pathspecs",
         "object-name.md",
     ),
     (
