@@ -32,15 +32,19 @@ const CREATE_NEW_TRIES: usize = 20;
 
 /// Windows `CreateFile` with `CREATE_NEW` fails with access denied while the
 /// name is pending deletion, and metadata can already say it is gone.
-#[cfg(windows)]
-fn windows_create_new_error(path: &Path, error: io::Error) -> io::Result<()> {
+///
+/// Returns the error if it is worth trying again. It can also be a real denial,
+/// so if trying again does not help, the caller must report this error, and not
+/// that the file exists: a lock would seem to be held by someone.
+#[cfg(any(windows, test))]
+fn windows_create_new_error(path: &Path, error: io::Error) -> io::Result<io::Error> {
     if error.kind() != io::ErrorKind::PermissionDenied {
         return Err(error);
     }
     if path.symlink_metadata().is_ok() {
         return Err(io::ErrorKind::AlreadyExists.into());
     }
-    Ok(())
+    Ok(error)
 }
 
 /// `core.sharedRepository`: extra permission bits given to files the
@@ -318,16 +322,18 @@ pub(crate) mod fs {
         }
         #[cfg(windows)]
         {
-            for attempt in 0..super::CREATE_NEW_TRIES {
-                match options.open(path) {
+            let mut tries = 0;
+            loop {
+                let error = match options.open(path) {
                     Ok(file) => return Ok(file),
                     Err(error) => super::windows_create_new_error(path, error)?,
+                };
+                tries += 1;
+                if tries == super::CREATE_NEW_TRIES {
+                    return Err(error);
                 }
-                if attempt + 1 < super::CREATE_NEW_TRIES {
-                    std::thread::sleep(Duration::from_millis(1));
-                }
+                std::thread::sleep(Duration::from_millis(1));
             }
-            Err(io::ErrorKind::AlreadyExists.into())
         }
     }
 
@@ -460,16 +466,18 @@ pub(crate) mod fs {
         }
         #[cfg(windows)]
         {
-            for attempt in 0..super::CREATE_NEW_TRIES {
-                match options.open(path).await {
+            let mut tries = 0;
+            loop {
+                let error = match options.open(path).await {
                     Ok(file) => return Ok(file),
                     Err(error) => super::windows_create_new_error(path, error)?,
+                };
+                tries += 1;
+                if tries == super::CREATE_NEW_TRIES {
+                    return Err(error);
                 }
-                if attempt + 1 < super::CREATE_NEW_TRIES {
-                    tokio::time::sleep(Duration::from_millis(1)).await;
-                }
+                tokio::time::sleep(Duration::from_millis(1)).await;
             }
-            Err(io::ErrorKind::AlreadyExists.into())
         }
     }
 
@@ -589,7 +597,10 @@ pub(crate) mod fs {
 
 #[cfg(test)]
 mod tests {
-    use super::SharedRepository;
+    use std::io;
+    use std::path::Path;
+
+    use super::{SharedRepository, windows_create_new_error};
 
     #[test]
     fn calc_perm_matches_calc_shared_perm() {
@@ -601,5 +612,20 @@ mod tests {
         assert_eq!(SharedRepository::Exact(0o640).calc_perm(0o100666), 0o100640);
         assert_eq!(SharedRepository::Exact(0o640).calc_perm(0o100755), 0o100750);
         assert_eq!(SharedRepository::Exact(0o660).calc_perm(0o100444), 0o100440);
+    }
+
+    #[test]
+    fn denied_access_is_not_an_existing_file() {
+        let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let missing = here.join("missing");
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+
+        let again = windows_create_new_error(&missing, denied()).unwrap();
+        assert_eq!(again.kind(), io::ErrorKind::PermissionDenied);
+        let exists = windows_create_new_error(here, denied()).unwrap_err();
+        assert_eq!(exists.kind(), io::ErrorKind::AlreadyExists);
+        let other = io::ErrorKind::NotFound.into();
+        let other = windows_create_new_error(&missing, other).unwrap_err();
+        assert_eq!(other.kind(), io::ErrorKind::NotFound);
     }
 }

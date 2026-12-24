@@ -94,7 +94,7 @@ message as its text.
 | A forked child exits | `owner` (the PID) keeps a child from removing its parent's files | not ported: nothing in Rust forks without `exec` |
 | PID file write fails, or its content is malformed | `warning()` on stderr | silent: the lock has no PID file, or the holder is `Unknown` |
 | Holder check on Windows | `kill(pid, 0)` through the MinGW compat layer | always `LockHolder::Unknown` |
-| Creating a file on Windows whose old one is still being deleted | "exists", if Windows says that this is the reason for denying access | tries again for about 20 ms, then "exists" for any denied access, even if the directory may not be written to |
+| Creating a file on Windows whose old one is still being deleted | "exists", if Windows says that this is the reason for denying access | tries again for about 20 ms, then the original error, "access denied". The reason is not looked up, so a deletion that takes longer also ends the wait for a lock |
 | `commit_lock_file_to` | leaves the PID file until rollback or exit | removes it before the rename, as `commit_lock_file` does |
 | Making a path absolute | `strbuf_add_absolute_path`, which prefers `$PWD` | `std::path::absolute` (from `getcwd`). Same file, but the spelling can differ when the working directory is reached through a symlink |
 | Backoff jitter | `rand()` seeded with the PID | an xorshift seeded with the PID. Same range and spread, not the same sequence |
