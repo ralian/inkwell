@@ -103,8 +103,8 @@ def test_is_both_stores(repo, repository, algo):
     assert isinstance(repository, ObjectStore)
     assert isinstance(repository, RefStore)
     assert repository.hash_algo == algo
-    assert repository.git_dir == (repo / ".git").resolve()
-    assert repository.worktree == repo.resolve()
+    assert repository.git_dir.samefile(repo / ".git")
+    assert repository.worktree.samefile(repo)
 
     oid = repository.write_object(ObjectType.BLOB, b"x")
     assert repository.has_object(oid)
