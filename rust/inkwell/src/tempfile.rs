@@ -26,6 +26,23 @@ use std::path::{Path, PathBuf};
 
 pub use fs::File;
 
+/// How many times Windows retries `CREATE_NEW` while a name is pending deletion.
+#[cfg(windows)]
+const CREATE_NEW_TRIES: usize = 20;
+
+/// Windows `CreateFile` with `CREATE_NEW` fails with access denied while the
+/// name is pending deletion, and metadata can already say it is gone.
+#[cfg(windows)]
+fn windows_create_new_error(path: &Path, error: io::Error) -> io::Result<()> {
+    if error.kind() != io::ErrorKind::PermissionDenied {
+        return Err(error);
+    }
+    if path.symlink_metadata().is_ok() {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    Ok(())
+}
+
 /// `core.sharedRepository`: extra permission bits given to files the
 /// repository creates.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -295,7 +312,23 @@ pub(crate) mod fs {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, mode);
         #[cfg(not(unix))]
         let _ = mode;
-        options.open(path)
+        #[cfg(not(windows))]
+        {
+            options.open(path)
+        }
+        #[cfg(windows)]
+        {
+            for attempt in 0..super::CREATE_NEW_TRIES {
+                match options.open(path) {
+                    Ok(file) => return Ok(file),
+                    Err(error) => super::windows_create_new_error(path, error)?,
+                }
+                if attempt + 1 < super::CREATE_NEW_TRIES {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
     }
 
     /// `open(O_WRONLY | O_TRUNC)`.
@@ -421,7 +454,23 @@ pub(crate) mod fs {
         options.mode(mode);
         #[cfg(not(unix))]
         let _ = mode;
-        options.open(path).await
+        #[cfg(not(windows))]
+        {
+            options.open(path).await
+        }
+        #[cfg(windows)]
+        {
+            for attempt in 0..super::CREATE_NEW_TRIES {
+                match options.open(path).await {
+                    Ok(file) => return Ok(file),
+                    Err(error) => super::windows_create_new_error(path, error)?,
+                }
+                if attempt + 1 < super::CREATE_NEW_TRIES {
+                    tokio::time::sleep(Duration::from_millis(1)).await;
+                }
+            }
+            Err(io::ErrorKind::AlreadyExists.into())
+        }
     }
 
     /// `open(O_WRONLY | O_TRUNC)`.

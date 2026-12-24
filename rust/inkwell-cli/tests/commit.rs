@@ -1,4 +1,5 @@
 //! Tests of `ink commit`, which must do the same as `git commit`.
+#![cfg(unix)]
 
 mod common;
 

@@ -83,4 +83,4 @@ unaligned offsets, that shared writes reach the file and private ones do
 not, that a read-only map is not writable, and the errors for empty maps and
 files opened read-only. They do not compare against the C code, which only
 forwards to the same system calls. They run on Unix only; the Windows code
-has not been compiled.
+passes `mise run check`, which compiles it.

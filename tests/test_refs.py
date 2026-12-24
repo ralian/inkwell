@@ -4,6 +4,7 @@
 tests are about what crosses into Python.
 """
 
+import os
 import threading
 
 import pytest
@@ -178,6 +179,10 @@ def test_file_system_errors(repo, store, ids):
 def test_names_that_are_not_utf8(repo, store, ids):
     raw = b"refs/heads/caf\xe9"
     name = raw.decode("utf-8", "surrogateescape")
+    if os.name == "nt":
+        # Windows file names are Unicode, so a raw byte cannot be stored.
+        name = "refs/heads/caf\u00e9"
+        raw = name.encode()
     log = RefLog(f"\udce9 {LOG.committer}", "gr\udcfc\u00df")
     store.update_refs([RefUpdate(name, ids[0], log=log)])
     assert git(repo, "for-each-ref", "--format=%(refname)") == raw + b"\n"
@@ -230,7 +235,8 @@ def test_threads_do_not_lose_updates(store, ids):
 def test_open_refuses_what_is_not_supported(tmp_path):
     with pytest.raises(FileNotFoundError):
         FileRefStore(tmp_path / "missing", HashAlgo.SHA1)
-    git(tmp_path, "init", "-q", "--ref-format=reftable", "tables")
+    git(tmp_path, "init", "-q", "tables")
+    (tmp_path / "tables/.git/reftable").mkdir()
     with pytest.raises(OSError, match="reftable"):
         FileRefStore(tmp_path / "tables/.git", HashAlgo.SHA1)
 

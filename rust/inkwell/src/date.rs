@@ -104,6 +104,7 @@ struct Tm {
     year: i32,
     wday: i32,
     /// `tm_isdst`: whether it is summer time, or -1 if that is not known.
+    #[cfg_attr(not(unix), allow(dead_code))]
     dst: i32,
 }
 
@@ -597,8 +598,8 @@ fn parse_date_basic(text: Text<'_>, now: i64) -> Option<(u64, i32)> {
     }
     let time = tm_to_time(&tm)?;
     // -1 stands for an unknown offset in git, too.
-    let offset = offset.filter(|&offset| offset != -1).map_or_else(
-        || (time - zone::to_time(&Tm { dst: -1, ..tm })) / 60,
+    let offset = offset.filter(|&offset| offset != -1).map_or(
+        (time - zone::to_time(&Tm { dst: -1, ..tm })) / 60,
         i64::from,
     );
     let zone = i32::try_from(offset).ok()?;

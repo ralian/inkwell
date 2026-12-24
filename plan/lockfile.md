@@ -94,6 +94,7 @@ message as its text.
 | A forked child exits | `owner` (the PID) keeps a child from removing its parent's files | not ported: nothing in Rust forks without `exec` |
 | PID file write fails, or its content is malformed | `warning()` on stderr | silent: the lock has no PID file, or the holder is `Unknown` |
 | Holder check on Windows | `kill(pid, 0)` through the MinGW compat layer | always `LockHolder::Unknown` |
+| Creating a file on Windows whose old one is still being deleted | "exists", if Windows says that this is the reason for denying access | tries again for about 20 ms, then "exists" for any denied access, even if the directory may not be written to |
 | `commit_lock_file_to` | leaves the PID file until rollback or exit | removes it before the rename, as `commit_lock_file` does |
 | Making a path absolute | `strbuf_add_absolute_path`, which prefers `$PWD` | `std::path::absolute` (from `getcwd`). Same file, but the spelling can differ when the working directory is reached through a symlink |
 | Backoff jitter | `rand()` seeded with the PID | an xorshift seeded with the PID. Same range and spread, not the same sequence |
@@ -127,5 +128,5 @@ are reported, that `SharedRepository::Group` adds group bits, and
 strings from `lockfile.c`. A unit test in `src/tempfile.rs` checks
 `calc_perm` against `calc_shared_perm`. As with `plan/map.md`, nothing is
 compared with the C code at run time: lockfile only makes system calls, so
-what can be checked is the files they leave behind. The Windows code paths
-have not been compiled.
+what can be checked is the files they leave behind. The Windows code
+passes `mise run check`, which compiles it.

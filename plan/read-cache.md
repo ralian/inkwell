@@ -145,4 +145,4 @@ cargo test -p inkwell-vcs --test read_cache --no-default-features --features asy
 ```
 
 They need `git` on the `PATH` (they were written against 2.53) and only run
-on Unix. The Windows code has not been compiled.
+on Unix. The Windows code passes `mise run check`, which compiles it.

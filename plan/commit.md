@@ -86,7 +86,7 @@ editor fails, and 128 for other errors, as in git.
 
 `rust/inkwell-cli/tests/commit.rs` runs `git commit` and `ink commit` in the
 same state and compares the commit's ID, the reflogs, the status, the exit
-status, `COMMIT_EDITMSG` and the first line of the summary.
+status, `COMMIT_EDITMSG` and the first line of the summary. It only runs on Unix.
 `rust/inkwell/tests/ident.rs` compares identities with `git var` for
 combinations of settings and variables, and `strip_space` with
 `git stripspace`.
