@@ -14,5 +14,5 @@ inkwell-vcs = { path = "inkwell" }
 pyo3 = { version = "0.30.1", features = ["extension-module", "abi3-py39"] }
 
 [workspace]
-members = [".", "inkwell", "layout-check"]
+members = [".", "inkwell", "inkwell-cli", "layout-check"]
 resolver = "3"

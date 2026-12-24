@@ -1,0 +1,14 @@
+[package]
+name = "inkwell-cli"
+version = "0.1.0"
+edition = "2024"
+description = "Command-line tool for inkwell"
+publish = false
+
+[[bin]]
+name = "ink"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+inkwell-vcs = { path = "../inkwell" }

@@ -1,12 +1,14 @@
 # inkwell Rust workspace
 
 This workspace holds the Rust side of inkwell: the `inkwell` library, which
-ports components of git and libgit2, and the Python extension module.
+ports components of git and libgit2, the `ink` command-line tool, and the Python
+extension module.
 
 | Crate | Path | What it is |
 |---|---|---|
 | `inkwell_native` | `rust/` (`src/`) | PyO3 extension, built by maturin as `inkwell._native` |
 | `inkwell-vcs` | `rust/inkwell` | The ported components and their types; imported as `inkwell` |
+| `inkwell-cli` | `rust/inkwell-cli` | The `ink` command-line tool |
 | `layout_check` | `rust/layout-check` | Test helper: checks Rust layouts against a C compiler |
 
 ## Ported components
