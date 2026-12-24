@@ -5,6 +5,7 @@
 
 pub(crate) mod ignore;
 
+use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -165,6 +166,73 @@ pub async fn find_untracked<O: ObjectStore, R: RefStore>(
     found.paths.sort_unstable();
     found.ignored.sort_unstable();
     Ok(found)
+}
+
+/// `is_excluded`: tells which paths are ignored, for paths that need not come
+/// in any order.
+pub(crate) struct IgnoreRules<'a, O, R> {
+    walk: Walk<'a, O, R>,
+    /// The directories that were looked at, with a `/` at the end: the level of
+    /// their patterns, or `None` if they are ignored.
+    dirs: HashMap<Vec<u8>, Option<Option<usize>>>,
+}
+
+#[maybe_async::maybe_async]
+impl<'a, O: ObjectStore, R: RefStore> IgnoreRules<'a, O, R> {
+    /// * `repo`: the repository.
+    /// * `index`: its index.
+    /// * `pathspec`: one that matches everything.
+    /// * `excludes`: which files are ignored.
+    pub async fn new(
+        repo: &'a Repository<O, R>,
+        index: &'a IndexState,
+        pathspec: &'a Pathspec,
+        excludes: &Excludes,
+    ) -> io::Result<Self> {
+        let mut walk = Walk {
+            repo,
+            index,
+            pathspec,
+            attributes: AttrFiles::new(repo, index),
+            ignores: true,
+            levels: Vec::new(),
+            files: Vec::new(),
+            found: Untracked::default(),
+        };
+        walk.read_exclude_files(excludes).await?;
+        let top = walk.enter(Vec::new(), None).await?;
+        let dirs = HashMap::from([(Vec::new(), Some(top.level))]);
+        Ok(Self { walk, dirs })
+    }
+
+    /// Whether a path or a directory above it is ignored.
+    ///
+    /// * `path`: the path, without a `/` at the end.
+    /// * `is_dir`: whether it is a directory.
+    pub async fn is_ignored(&mut self, path: &[u8], is_dir: bool) -> io::Result<bool> {
+        let mut level = self.dirs.get(&b""[..]).copied().flatten().flatten();
+        let ends = path.iter().enumerate().filter(|&(_, &byte)| byte == b'/');
+        for (end, _) in ends {
+            let dir = &path[..=end];
+            let known = match self.dirs.get(dir) {
+                Some(known) => *known,
+                None => {
+                    let ignored = self.walk.is_ignored(&path[..end], true, level);
+                    let entered = match ignored {
+                        true => None,
+                        false => Some(self.walk.enter(dir.to_vec(), level).await?.level),
+                    };
+                    self.dirs.insert(dir.to_vec(), entered);
+                    entered
+                }
+            };
+            match known {
+                Some(next) => level = next,
+                None => return Ok(true),
+            }
+        }
+        Ok(self.walk.is_ignored(path, is_dir, level))
+    }
 }
 
 #[maybe_async::maybe_async]

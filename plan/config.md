@@ -1,7 +1,9 @@
 # Git `config`: reading
 
 `inkwell::config` reads git's configuration files and the variables that
-override them, from `config.c`. Writing (`git config set`) is not ported.
+override them, from `config.c`. Writing (`git config set`) is not
+ported, except for the upstream of a branch (`branch::Upstream::save`,
+`plan/switch.md`): it replaces the lines in place, or adds a section at the end.
 
 ```rust
 let env = ConfigEnv::from_vars(|name| std::env::var_os(name))?;

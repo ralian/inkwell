@@ -220,6 +220,44 @@ impl Tracking {
         apply(&self.remote(remote).fetch, name)
     }
 
+    /// `find_tracked_branch`: the remotes that store something in a ref, and the
+    /// full name that it has there.
+    pub(crate) fn sources_of(&self, name: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let sources = self.remotes.iter().filter_map(|remote| {
+            let specs = remote.fetch.iter().filter(|spec| !spec.negative);
+            let mut sources = specs.filter_map(|spec| {
+                let dst = spec.dst.as_deref()?;
+                let source = match spec.pattern {
+                    true => expand(dst, name, &spec.src)?,
+                    false => (dst == name).then(|| spec.src.clone())?,
+                };
+                (!is_excluded(&remote.fetch, &source)).then_some(source)
+            });
+            Some((remote.name.clone(), sources.next()?))
+        });
+        sources.collect()
+    }
+
+    /// `check_tracking_name`: where each remote's ref would be stored here, with
+    /// the names of the remotes.
+    ///
+    /// * `name`: the full name of the ref at the remotes.
+    pub fn stored_refs(&self, name: &[u8]) -> Vec<(Vec<u8>, Vec<u8>)> {
+        let stored = self.remotes.iter().filter_map(|remote| {
+            let stored = apply(&remote.fetch, name)?;
+            Some((remote.name.clone(), stored))
+        });
+        stored.collect()
+    }
+
+    /// `validate_remote_tracking_branch`: whether a remote stores something in a
+    /// ref.
+    ///
+    /// * `name`: the full name of the ref.
+    pub fn is_tracking_ref(&self, name: &[u8]) -> bool {
+        !self.sources_of(name).is_empty()
+    }
+
     /// `tracking_for_push_dest`: where a ref is stored after a push. For a
     /// URL, that is the only remote with the same URL.
     pub(crate) fn pushed_ref(&self, remote: &Remote, name: &[u8]) -> Option<Vec<u8>> {

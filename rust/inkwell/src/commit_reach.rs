@@ -135,6 +135,11 @@ impl DateQueue {
         self.heap.pop().map(|(_, _, index)| index)
     }
 
+    /// The date of the commit that comes next.
+    fn newest(&self) -> Option<u64> {
+        self.heap.peek().map(|&(date, _, _)| date)
+    }
+
     /// The commits, in no particular order.
     pub fn iter(&self) -> impl Iterator<Item = CommitIndex> {
         self.heap.iter().map(|&(_, _, index)| index)
@@ -305,4 +310,95 @@ pub async fn merge_bases(
     bases.retain(|(_, oid)| !redundant.contains(oid));
     bases.sort_by_key(|&(date, _)| Reverse(date));
     Ok(bases.into_iter().map(|(_, oid)| oid).collect())
+}
+
+/// The marks of [`only_reachable_from`].
+#[derive(Default)]
+struct Limit {
+    seen: bool,
+    /// `UNINTERESTING`
+    excluded: bool,
+}
+
+/// `limit_list`: the commits that can be reached from one commit but not from
+/// others, newest first.
+///
+/// * `store`: the object store.
+/// * `shallow`: commits that are taken to have no parents.
+/// * `tip`: the commit to start from.
+/// * `others`: the commits that exclude what they reach.
+///
+/// Fails with [`io::ErrorKind::NotFound`] if a commit that is not excluded is
+/// not stored. As in git, dates that are very wrong can lead to commits too
+/// many.
+#[maybe_async::maybe_async]
+pub async fn only_reachable_from(
+    store: &impl ObjectStore,
+    shallow: &HashSet<ObjectId>,
+    tip: &ObjectId,
+    others: &[ObjectId],
+) -> io::Result<Vec<ObjectId>> {
+    // How many commits to look at after nothing interesting seems to be left.
+    const SLOP: usize = 5;
+    let mut table: CommitTable<Limit> = CommitTable::new(shallow);
+    let mut queue = DateQueue::default();
+    for (oid, excluded) in others.iter().map(|oid| (oid, true)).chain([(tip, false)]) {
+        let index = table.index(*oid);
+        table.marks(index).excluded |= excluded;
+        if std::mem::replace(&mut table.marks(index).seen, true) {
+            continue;
+        }
+        if let Some(date) = table.load(store, index).await? {
+            queue.push(date, index);
+        }
+    }
+    let mut found = Vec::new();
+    let mut last_date = u64::MAX;
+    let mut slop = SLOP;
+    while let Some(index) = queue.pop() {
+        let excluded = table.marks(index).excluded;
+        let date = table.load(store, index).await?.unwrap_or_default();
+        if excluded {
+            exclude_parents(&mut table, index);
+        }
+        for parent in table.parents(index) {
+            if std::mem::replace(&mut table.marks(parent).seen, true) {
+                continue;
+            }
+            match table.load(store, parent).await? {
+                Some(date) => queue.push(date, parent),
+                None if excluded => {}
+                None => {
+                    let message = format!("could not parse commit {}", table.oid(parent));
+                    return Err(io::Error::new(io::ErrorKind::NotFound, message));
+                }
+            }
+        }
+        if !excluded {
+            last_date = date;
+            found.push(index);
+            continue;
+        }
+        // `still_interesting`
+        let is_interesting = queue.iter().any(|index| !table.marks(index).excluded);
+        slop = match is_interesting || last_date <= queue.newest().unwrap_or(0) {
+            true => SLOP,
+            false => slop - 1,
+        };
+        if slop == 0 {
+            break;
+        }
+    }
+    found.retain(|&index| !table.marks(index).excluded);
+    Ok(found.into_iter().map(|index| table.oid(index)).collect())
+}
+
+/// `mark_parents_uninteresting`, as far as the commits have been read.
+fn exclude_parents(table: &mut CommitTable<'_, Limit>, index: CommitIndex) {
+    let mut left = table.parents(index);
+    while let Some(index) = left.pop() {
+        if !std::mem::replace(&mut table.marks(index).excluded, true) {
+            left.extend(table.parents(index));
+        }
+    }
 }

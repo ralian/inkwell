@@ -7,6 +7,7 @@ The `ink` command-line tool, built on the `inkwell` library (`../inkwell`).
 | `ink stage` | Put changes into the index, by pathspec, `-A` or `-u` |
 | `ink unstage` | Take them out again, by pathspec or all |
 | `ink commit` | Record what is staged, with `-m`, `-F` or an editor |
+| `ink switch` | Change to another branch, or make one with `-c` |
 
 `ink commit` fails where git would run a hook or sign the commit, unless
 `--no-verify`, `--no-hooks` or `--no-gpg-sign` says to go without.
@@ -14,7 +15,8 @@ The `ink` command-line tool, built on the `inkwell` library (`../inkwell`).
 `post-index-change` hook, and `ink stage` refuses files that need `ident`
 or another encoding. Unlike git, it also refuses files whose filter (such as Git
 LFS) is not configured, instead of staging them unfiltered.
-`plan/commit.md` and `plan/stage.md` list what else is missing.
+`ink switch` refuses new files that need `ident` or another encoding.
+`plan/commit.md`, `plan/stage.md` and `plan/switch.md` list what else is missing.
 
 Run it from the `rust/` directory, with the arguments for `ink` after `--`:
 

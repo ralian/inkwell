@@ -41,10 +41,11 @@ pub fn run_hooks(hooks: Option<&Hooks>, event: &str, input: HookInput) -> HookRu
 
 /// Tell the hooks that the index was written. They cannot object.
 ///
+/// * `worktree`: whether files were changed with it.
 /// * `skip_worktree`: whether files may have been marked as not being in the
 ///   work tree, or no longer.
-pub fn index_changed(hooks: Option<&Hooks>, skip_worktree: bool) {
-    let flags = ["0", if skip_worktree { "1" } else { "0" }];
+pub fn index_changed(hooks: Option<&Hooks>, worktree: bool, skip_worktree: bool) {
+    let flags = [worktree, skip_worktree].map(|flag| if flag { "1" } else { "0" });
     run_hooks(hooks, "post-index-change", HookInput::new(flags));
 }
 

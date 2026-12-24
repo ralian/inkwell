@@ -419,7 +419,7 @@ fn write_index(repo: &Repository, hooks: &CommitHooks) -> Result<Staged, Box<dyn
         skip_if_unchanged: true,
     };
     if index.write_locked(repo, lock, &options)? {
-        index_changed(hooks.hooks.as_deref(), false);
+        index_changed(hooks.hooks.as_deref(), false, false);
     }
     Ok(Staged::new(repo, tree))
 }

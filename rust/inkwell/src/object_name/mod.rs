@@ -353,6 +353,21 @@ impl<O: ObjectStore, R: RefStore> Names<'_, O, R> {
         Ok(commit_reach::merge_bases(repo.objects(), shallow, one, two).await?)
     }
 
+    /// `limit_list`: the commits that can be reached from one commit but not
+    /// from others, newest first.
+    ///
+    /// * `tip`: the commit to start from.
+    /// * `others`: the commits that exclude what they reach.
+    pub async fn only_reachable_from(
+        &mut self,
+        tip: &ObjectId,
+        others: &[ObjectId],
+    ) -> Result<Vec<ObjectId>, NameError> {
+        let repo = self.repo;
+        let shallow = self.shallow().await?;
+        Ok(commit_reach::only_reachable_from(repo.objects(), shallow, tip, others).await?)
+    }
+
     /// `repo_peel_to_type`: follow tags, and commits to their trees, until
     /// there is an object of a type.
     ///

@@ -1,4 +1,5 @@
-//! How the contents of a file change when it is stored, from `convert.c`.
+//! How the contents of a file change when it is stored or written, from
+//! `convert.c`.
 //!
 //! Files go through their filter, and line endings are converted, as git does.
 //! Files that need `ident` or another encoding, or a filter that is not
@@ -12,7 +13,7 @@ pub use crate::filter::FilterDriver;
 
 use crate::attr::{AttrState, Attributes};
 use crate::config::{Config, ConfigEnv, ConfigError, split_key};
-use crate::filter::{FilterRunner, Filtered};
+use crate::filter::{FilterRunner, Filtered, Source, Task};
 use crate::odb::ObjectStore;
 use crate::parse;
 use crate::read_cache::IndexState;
@@ -74,8 +75,9 @@ pub struct Conversion {
     /// `attr.tree`: a tree that the attributes come from. This is not
     /// supported.
     pub attributes_tree: Option<Vec<u8>>,
-    /// `filter.<name>`, by name. **These are programs that storing a file
-    /// runs.** A file whose filter is not here is refused.
+    /// `filter.<name>`, by name. **These are programs that storing and
+    /// writing a file runs.** A file whose filter is not here is not stored,
+    /// and is written as it is.
     pub filters: HashMap<Vec<u8>, FilterDriver>,
 }
 
@@ -109,6 +111,15 @@ pub(crate) enum Purpose {
     Store,
     /// `CONV_EOL_RENORMALIZE`: convert even if the indexed blob has CRLF.
     Renormalize,
+}
+
+/// `struct conv_attrs`: how a blob is converted when it is written to the work
+/// tree.
+#[derive(Clone, Debug)]
+pub(crate) struct ToWorktree {
+    action: CrlfAction,
+    /// The name of the filter.
+    filter: Option<Vec<u8>>,
 }
 
 /// What `crlf_to_git` makes of a file.
@@ -225,16 +236,58 @@ impl Conversion {
             let message = format!("'{path}' needs the filter '{name}', which is not configured");
             io::Error::new(io::ErrorKind::InvalidInput, message)
         })?;
-        match runner.clean(driver, path, data).await? {
-            Filtered::Done(data) => Ok((data, None)),
-            Filtered::Unchanged(_, reason) if driver.required => {
-                let (path, name) = (shown(path), shown(name));
-                let reason = reason.map(|reason| format!(": {reason}"));
-                let reason = reason.unwrap_or_default();
-                let message = format!("{path}: clean filter '{name}' failed{reason}");
-                Err(io::Error::other(message))
+        run_filter(runner, driver, name, Task::Clean, path, data).await
+    }
+
+    /// `convert_attrs` for a blob that is to be written.
+    ///
+    /// * `path`: the path of the file.
+    /// * `attributes`: its attributes.
+    ///
+    /// Fails with [`io::ErrorKind::Unsupported`] if the file needs a conversion
+    /// that is not ported.
+    pub(crate) fn to_worktree(
+        &self,
+        path: &[u8],
+        attributes: &Attributes,
+    ) -> io::Result<ToWorktree> {
+        check_ported(path, attributes)?;
+        let filter = match attributes.get("filter") {
+            AttrState::Value(name) => Some(name.clone()),
+            _ => None,
+        };
+        Ok(ToWorktree {
+            action: self.crlf_action(attributes),
+            filter,
+        })
+    }
+
+    /// `convert_to_working_tree_ca`: what is written for a blob. Returns the
+    /// contents, and the reason if the filter failed but is optional.
+    ///
+    /// * `path`: the path of the file.
+    /// * `data`: the blob.
+    /// * `how`: from [`Self::to_worktree`].
+    /// * `source`: where the blob is from, for the filter.
+    /// * `runner`: runs the filter.
+    ///
+    /// Fails if the filter does not start, or is required and fails.
+    #[maybe_async::maybe_async]
+    pub(crate) async fn smudge(
+        &self,
+        path: &[u8],
+        data: Vec<u8>,
+        how: &ToWorktree,
+        source: Source,
+        runner: &FilterRunner,
+    ) -> io::Result<(Vec<u8>, Option<String>)> {
+        let data = crlf_to_worktree(data, how.action);
+        let filter = how.filter.as_ref();
+        match filter.and_then(|name| Some((name, self.filters.get(name)?))) {
+            Some((name, driver)) => {
+                run_filter(runner, driver, name, Task::Smudge(source), path, data).await
             }
-            Filtered::Unchanged(data, reason) => Ok((data, reason)),
+            None => Ok((data, None)),
         }
     }
 
@@ -300,6 +353,56 @@ impl Conversion {
         }
         Ok(converted)
     }
+}
+
+/// Run a filter. Returns the new contents, or the old ones with the reason, if
+/// the filter failed but is optional.
+#[maybe_async::maybe_async]
+async fn run_filter(
+    runner: &FilterRunner,
+    driver: &FilterDriver,
+    name: &[u8],
+    task: Task,
+    path: &[u8],
+    data: Vec<u8>,
+) -> io::Result<(Vec<u8>, Option<String>)> {
+    let kind = match task {
+        Task::Clean => "clean",
+        Task::Smudge(_) => "smudge",
+    };
+    match runner.apply(task, driver, path, data).await? {
+        Filtered::Done(data) => Ok((data, None)),
+        Filtered::Unchanged(_, reason) if driver.required => {
+            let shown = String::from_utf8_lossy;
+            let (path, name) = (shown(path), shown(name));
+            let reason = reason.map(|reason| format!(": {reason}"));
+            let reason = reason.unwrap_or_default();
+            let message = format!("{path}: {kind} filter '{name}' failed{reason}");
+            Err(io::Error::other(message))
+        }
+        Filtered::Unchanged(data, reason) => Ok((data, reason)),
+    }
+}
+
+/// `crlf_to_worktree`
+fn crlf_to_worktree(data: Vec<u8>, action: CrlfAction) -> Vec<u8> {
+    let is_auto = match action {
+        CrlfAction::Text(Eol::Crlf) => false,
+        CrlfAction::Auto(Eol::Crlf) => true,
+        _ => return data,
+    };
+    let stats = TextStats::gather(&data);
+    if stats.lone_lf == 0 || is_auto && (stats.crlf > 0 || stats.is_binary()) {
+        return data;
+    }
+    let mut converted = Vec::with_capacity(data.len() + stats.lone_lf);
+    for &byte in &data {
+        if byte == b'\n' && converted.last() != Some(&b'\r') {
+            converted.push(b'\r');
+        }
+        converted.push(byte);
+    }
+    converted
 }
 
 impl EolChange {

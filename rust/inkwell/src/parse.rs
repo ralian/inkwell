@@ -521,6 +521,35 @@ pub fn env_ulong(key: &str, default: c_ulong) -> Result<c_ulong, EnvError> {
     })
 }
 
+/// `quote_c_style`: a path as git prints it, in quotes if it has bytes that
+/// need them.
+///
+/// * `path`: the path.
+/// * `quote_high`: whether bytes that are not ASCII need them.
+pub(crate) fn quote_c_style(path: &[u8], quote_high: bool) -> Vec<u8> {
+    let quoted = path.iter().flat_map(|&byte| {
+        let letter = match byte {
+            0x07 => b'a',
+            0x08 => b'b',
+            0x0c => b'f',
+            b'\n' => b'n',
+            b'\r' => b'r',
+            b'\t' => b't',
+            0x0b => b'v',
+            b'\\' | b'"' => byte,
+            0..0x20 | 0x7f => return format!("\\{byte:03o}").into_bytes(),
+            0x80.. if quote_high => return format!("\\{byte:03o}").into_bytes(),
+            _ => return vec![byte],
+        };
+        vec![b'\\', letter]
+    });
+    let quoted: Vec<u8> = quoted.collect();
+    if quoted == path {
+        return quoted;
+    }
+    [b"\"", &quoted[..], b"\""].concat()
+}
+
 /// `unquote_c_style`: the contents of the quoted string that `text` starts
 /// with, and what comes after it. `None` if there is no such string.
 pub(crate) fn unquote_c_style(text: &[u8]) -> Option<(Vec<u8>, &[u8])> {

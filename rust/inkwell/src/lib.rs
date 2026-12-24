@@ -8,7 +8,7 @@
 //!
 //! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`config`], [`odb`], [`read_cache`],
 //! [`cache_tree`], [`refs`], [`repository`], [`setup`], [`commit`], [`commit_reach`], [`hook`],
-//! [`ident`], [`pathspec`], [`dir`], [`stage`], [`attr`], [`convert`] and [`object_name`] is blocking with the `sync` feature (the
+//! [`ident`], [`pathspec`], [`dir`], [`stage`], [`checkout`], [`branch`], [`attr`], [`convert`] and [`object_name`] is blocking with the `sync` feature (the
 //! default) and async on tokio with `async` (and `default-features = false`). If both are on,
 //! `sync` wins.
 
@@ -17,7 +17,9 @@ compile_error!("enable the `sync` or the `async` feature of inkwell-vcs");
 
 pub mod attr;
 pub mod bitvec;
+pub mod branch;
 pub mod cache_tree;
+pub mod checkout;
 pub mod collections;
 pub mod commit;
 pub mod commit_reach;

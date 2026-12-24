@@ -66,7 +66,7 @@ pub fn run(args: &Args) -> Outcome {
     let issues = index.refresh(&repo, &options, |_| true);
     // Like git, even if nothing changed.
     index.write_locked(&repo, lock, &WriteOptions::default())?;
-    index_changed(hooks.as_ref(), true);
+    index_changed(hooks.as_ref(), false, true);
     let header =
         (!args.quiet && !issues.is_empty()).then(|| b"Unstaged changes after reset:".to_vec());
     let lines = issues.iter().map(|issue| issue.message(!args.quiet));

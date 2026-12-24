@@ -4,6 +4,7 @@ mod commit;
 mod common;
 mod editor;
 mod stage;
+mod switch;
 mod unstage;
 
 use std::error::Error;
@@ -48,6 +49,7 @@ enum Command {
     Stage(stage::Args),
     Unstage(unstage::Args),
     Commit(commit::Args),
+    Switch(switch::Args),
 }
 
 fn main() -> ExitCode {
@@ -55,6 +57,7 @@ fn main() -> ExitCode {
         Command::Stage(args) => stage::run(&args),
         Command::Unstage(args) => unstage::run(&args),
         Command::Commit(args) => commit::run(&args),
+        Command::Switch(args) => switch::run(&args),
     };
     outcome.unwrap_or_else(|error| {
         if error.is::<Abort>() {

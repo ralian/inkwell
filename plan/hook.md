@@ -1,8 +1,9 @@
 # Git `hook`: running hooks
 
 `rust/inkwell/src/hook.rs` runs the programs that a user wants to run at some
-event, such as `pre-commit`. `ink stage`, `ink unstage` and `ink commit` run the
-same hooks as `git add`, `git reset` and `git commit`.
+event, such as `pre-commit`. `ink stage`, `ink unstage`,
+`ink commit` and `ink switch` run the same hooks as `git add`, `git reset`,
+`git commit` and `git switch`.
 
 ```rust
 let hooks = Arc::new(Hooks::from_config(&found, &env.config).await?);
@@ -39,13 +40,14 @@ decides what that means. The library prints nothing.
 
 | Event | When | Arguments | If it fails |
 |---|---|---|---|
-| `post-index-change` | after the index was written | `0 0`; `0 1` in `ink unstage` | ignored |
+| `post-index-change` | after the index was written | `0 0`; `0 1` in `ink unstage`, `1 0` in `ink switch` | ignored |
 | `pre-commit` | after that | none | no commit, exit status 1 |
 | `prepare-commit-msg` | before the editor | `COMMIT_EDITMSG`, and `message` with `-m` or `-F`, or `commit HEAD` with `--amend` | no commit, exit status 1 |
 | `commit-msg` | after the editor | `COMMIT_EDITMSG` | no commit, exit status 1 |
 | `reference-transaction` | in each phase of a ref update | the phase | no commit, exit status 128, in `preparing` and `prepared`; otherwise ignored |
 | `post-commit` | before the summary | none | ignored |
 | `post-rewrite` | after that, with `--amend` | `amend`; the old and the new ID as input | ignored |
+| `post-checkout` | at the end of `ink switch` | the old and the new ID, and `1` | exit status 1, but the switch stays |
 
 `--no-verify` skips `pre-commit` and `commit-msg`, as in git. `--no-hooks`, which
 git does not have, skips all of them.
@@ -65,7 +67,8 @@ caller runs `post-index-change`. So Python runs no hooks at all.
 - **`hooksPath = .` works.** Git then looks for the hook in `PATH`.
 - **`reference-transaction` runs once per transaction.** Git runs it again for
   `packed-refs` when it deletes refs, and once more after a commit, to delete
-  `AUTO_MERGE`, which `ink` never writes.
+  `AUTO_MERGE`, which `ink` never writes. `ink switch` removes that file without
+  a transaction.
 - **`ink commit` checks for "nothing to commit" after `pre-commit`**, with what
   the hook staged.
 - If a signal kills `ink` while a hook runs, locks can stay behind
@@ -75,6 +78,8 @@ Hooks in the configuration and the phase `preparing` are in the sources in
 `git/`, but not yet in git 2.53.
 
 ## Tests
+
+`rust/inkwell-cli/tests/switch.rs` compares the hooks of `ink switch`.
 
 `rust/inkwell-cli/tests/hooks.rs` runs git and `ink` in the same state, with
 hooks that record their arguments, environment, input and directory, and

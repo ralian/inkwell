@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 
 use crate::config::path_from_bytes;
+use crate::hash::ObjectId;
 use crate::pkt_line::{
     MAX_DATA, read_contents, read_line, write_contents, write_flush, write_packet,
 };
@@ -24,13 +25,13 @@ pub struct FilterDriver {
     /// `filter.<name>.clean`: turns a file into what is stored. `%f` stands
     /// for the quoted path.
     pub clean: Option<Vec<u8>>,
-    /// `filter.<name>.smudge`: the reverse. It is not used yet.
+    /// `filter.<name>.smudge`: the reverse.
     pub smudge: Option<Vec<u8>>,
     /// `filter.<name>.process`: a program that does both for many files. If
     /// this is set, the other two are not used.
     pub process: Option<Vec<u8>>,
-    /// `filter.<name>.required`: whether files may not be stored without the
-    /// filter.
+    /// `filter.<name>.required`: whether files may not be stored or written
+    /// without the filter.
     pub required: bool,
 }
 
@@ -38,6 +39,56 @@ impl FilterDriver {
     /// Whether there is a command, even an empty one.
     pub(crate) fn is_configured(&self) -> bool {
         self.clean.is_some() || self.smudge.is_some() || self.process.is_some()
+    }
+}
+
+/// What a filter is to do.
+#[derive(Clone, Debug)]
+pub(crate) enum Task {
+    /// `CAP_CLEAN`: turn a file into what is stored.
+    Clean,
+    /// `CAP_SMUDGE`: the reverse.
+    Smudge(Source),
+}
+
+/// `struct checkout_metadata`: where the contents of a file come from.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Source {
+    /// The full name of the ref that is checked out.
+    pub ref_name: Option<Vec<u8>>,
+    pub commit: Option<ObjectId>,
+    pub blob: Option<ObjectId>,
+}
+
+impl Task {
+    fn name(&self) -> &'static [u8] {
+        match self {
+            Self::Clean => b"clean",
+            Self::Smudge(_) => b"smudge",
+        }
+    }
+
+    fn command<'a>(&self, driver: &'a FilterDriver) -> Option<&'a Vec<u8>> {
+        match self {
+            Self::Clean => driver.clean.as_ref(),
+            Self::Smudge(_) => driver.smudge.as_ref(),
+        }
+    }
+
+    /// What a program for many files is told besides the path.
+    fn details(&self) -> Vec<Vec<u8>> {
+        let Self::Smudge(source) = self else {
+            return Vec::new();
+        };
+        let id = |oid: &ObjectId| oid.to_string().into_bytes();
+        [
+            (&b"ref="[..], source.ref_name.clone()),
+            (b"treeish=", source.commit.as_ref().map(id)),
+            (b"blob=", source.blob.as_ref().map(id)),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| Some([key, &value?, b"\n"].concat()))
+        .collect()
     }
 }
 
@@ -52,7 +103,7 @@ pub(crate) enum Filtered {
 
 /// Why a filter gave no contents.
 enum Failure {
-    /// The file can be stored without the filter, if that is optional.
+    /// The file can go without the filter, if that is optional.
     Filter(String),
     /// The program did not even start. Git exits.
     Start(io::Error),
@@ -86,22 +137,24 @@ impl FilterRunner {
         })))
     }
 
-    /// `apply_filter` with `CAP_CLEAN`.
+    /// `apply_filter`.
     ///
+    /// * `task`: what the filter is to do.
     /// * `driver`: the filter.
     /// * `path`: the path of the file, for the program.
-    /// * `data`: the file's contents.
+    /// * `data`: the contents that it gets.
     ///
     /// Fails if a program for many files ends before it answers at all.
     #[maybe_async::maybe_async]
-    pub async fn clean(
+    pub async fn apply(
         &self,
+        task: Task,
         driver: &FilterDriver,
         path: &[u8],
         data: Vec<u8>,
     ) -> io::Result<Filtered> {
         let is_process = driver.process.is_some();
-        let command = driver.process.as_ref().or(driver.clean.as_ref());
+        let command = driver.process.as_ref().or(task.command(driver));
         let Some(command) = command.filter(|command| !command.is_empty()).cloned() else {
             return Ok(Filtered::Unchanged(data, None));
         };
@@ -110,7 +163,7 @@ impl FilterRunner {
         run_blocking(move || {
             let mut programs = programs.lock().unwrap_or_else(PoisonError::into_inner);
             let result = if is_process {
-                programs.ask_process(&command, &path, &data)
+                programs.ask_process(&command, &task, &path, &data)
             } else {
                 let output = programs.run_once(&command, &path, &data);
                 output.map(Some).map_err(Failure::from)
@@ -193,10 +246,11 @@ impl Programs {
         }
     }
 
-    /// `apply_multi_file_filter`. `None` if the program does not clean files.
+    /// `apply_multi_file_filter`. `None` if the program does not do this task.
     fn ask_process(
         &mut self,
         command: &[u8],
+        task: &Task,
         path: &[u8],
         data: &[u8],
     ) -> Result<Option<Vec<u8>>, Failure> {
@@ -220,7 +274,7 @@ impl Programs {
         let process = self
             .running
             .get_mut(command)
-            .filter(|process| process.cleans);
+            .filter(|process| process.tasks.contains(&task.name()));
         let Some(process) = process else {
             return Ok(None);
         };
@@ -228,7 +282,7 @@ impl Programs {
             return Err(format!("external filter '{shown}' takes no more files").into());
         }
         // `handle_filter_error`
-        match process.clean(path, data) {
+        match process.ask(task, path, data) {
             Ok(Answer::Contents(data)) => Ok(Some(data)),
             Ok(Answer::Status(status)) if status == b"error" => {
                 Err(format!("external filter '{shown}' reported an error").into())
@@ -263,8 +317,8 @@ struct FilterProcess {
     child: Child,
     /// Both are there until the end.
     pipes: Option<(BufWriter<ChildStdin>, BufReader<ChildStdout>)>,
-    /// `CAP_CLEAN`
-    cleans: bool,
+    /// The names of the tasks that it can do.
+    tasks: Vec<&'static [u8]>,
     /// Whether it said that it takes no more files.
     aborted: bool,
 }
@@ -283,7 +337,7 @@ impl FilterProcess {
         let mut process = Self {
             child,
             pipes: pipes.map(|(stdin, stdout)| (BufWriter::new(stdin), BufReader::new(stdout))),
-            cleans: false,
+            tasks: Vec::new(),
             aborted: false,
         };
         let greeted = process.handshake();
@@ -316,7 +370,7 @@ impl FilterProcess {
                 return Err(protocol_error(format!("got {line}, expected {expected}")));
             }
         }
-        // `delay` is only for writing files, but programs may insist on it.
+        // `delay` is not used, but programs may insist on it.
         let known = [
             &b"capability=clean"[..],
             b"capability=smudge",
@@ -326,22 +380,27 @@ impl FilterProcess {
             write_packet(stdin, &[capability, b"\n"].concat())?;
         }
         write_flush(stdin)?;
-        let mut cleans = false;
+        let mut tasks = Vec::new();
         while let Some(line) = read_line(stdout)? {
             if line.starts_with(b"capability=") && !known.contains(&&line[..]) {
                 let line = line.escape_ascii();
                 return Err(protocol_error(format!("unsupported '{line}'")));
             }
-            cleans |= line == known[0];
+            let capability = line.strip_prefix(b"capability=");
+            let names = [&b"clean"[..], b"smudge"].into_iter();
+            tasks.extend(names.filter(|&name| capability == Some(name)));
         }
-        self.cleans = cleans;
+        self.tasks = tasks;
         Ok(())
     }
 
-    fn clean(&mut self, path: &[u8], data: &[u8]) -> io::Result<Answer> {
+    fn ask(&mut self, task: &Task, path: &[u8], data: &[u8]) -> io::Result<Answer> {
         let (stdin, stdout) = self.pipes()?;
-        write_packet(stdin, b"command=clean\n")?;
+        write_packet(stdin, &[b"command=", task.name(), b"\n"].concat())?;
         write_packet(stdin, &[b"pathname=", path, b"\n"].concat())?;
+        for detail in task.details() {
+            write_packet(stdin, &detail)?;
+        }
         write_flush(stdin)?;
         write_contents(stdin, data)?;
         write_flush(stdin)?;

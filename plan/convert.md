@@ -1,8 +1,7 @@
 # Conversion: `attr`, `convert` and filters
 
-Status: **attributes, line endings and filters are ported, for storing files.
-`ident`, other encodings and writing files are not.** Git LFS works with
-`ink stage`.
+Status: **attributes, line endings and filters are ported, for storing and
+writing files. `ident` and other encodings are not.**
 
 `Discovered::find` takes the settings from the configuration
 (`Conversion::from_config`), and `open` gives them to the `Repository`
@@ -11,8 +10,8 @@ Status: **attributes, line endings and filters are ported, for storing files.
 `Repository::attributes` looks up a path (`inkwell::attr`, from `attr.c`), and
 `AttrFiles` looks up many without reading the files again.
 `Repository::hash_file` runs the filter and converts line endings
-(`inkwell::convert` and the private `filter` and `pkt_line`). A file is refused
-with `Unsupported` only if its own attributes ask for something that is not
+(`inkwell::convert` and the private `filter` and `pkt_line`).
+`checkout::TreeSwitch` does the reverse (`plan/switch.md`). A file is refused with `Unsupported` only if its own attributes ask for something that is not
 ported.
 
 | Git | Rust |
@@ -23,18 +22,20 @@ ported.
 | `parse_attr_line`, `prepare_attr_stack`, `collect_some_attrs` | private |
 | `core.autocrlf`, `core.eol`, `core.safecrlf` | `Conversion` |
 | `convert_attrs`, `convert_to_git`, `crlf_to_git`, `gather_stats` | private, used by `hash_file` |
+| `convert_to_working_tree_ca`, `crlf_to_worktree` | private, used by `TreeSwitch` |
+| `git_attr_set_direction(GIT_ATTR_CHECKOUT)` | private, `AttrFiles::for_checkout` |
 | `struct convert_driver`, `filter.<name>.*` | `FilterDriver`, `Conversion::filters` |
-| `apply_filter`, `subprocess_start`, `packet_read` | private, used by `hash_file` |
-| "external filter failed" | `HashedFile::filter_error`, `AddedFile::filter_error` |
+| `apply_filter`, `subprocess_start`, `packet_read` | private |
+| "external filter failed" | `HashedFile::filter_error`, `AddedFile::filter_error`, `ProblemKind::NotFiltered` |
 | the warnings of `core.safecrlf` | `HashedFile::eol_change`, `AddedFile::eol_change` |
 
 ## Differences from git
 
-- **A file whose filter is not configured is refused.** Git stores it
+- **A file whose filter is not configured is not stored.** Git stores it
   unchanged, so without LFS installed it commits the large file itself, which is
   hard to undo. A filter counts as configured if it has a `clean`, `smudge` or
   `process` setting, even an empty one, so `filter.<name>.clean=` is the way to
-  store files unchanged on purpose.
+  store files unchanged on purpose. Writing such a file is fine, as in git.
 - **A `process` program that ends before it answers is an error**, as in git
   2.53. The newer source in `git/` stores the file unchanged if the filter is
   optional.
@@ -53,43 +54,42 @@ ported.
 - `attr.tree` and `GIT_ATTR_SOURCE` are refused, and so are attributes in a
   directory that a sparse index has only as a whole.
 - `builtin_objectmode` is only known in pathspecs (`plan/pathspec.md`).
-- Writing files (`crlf_to_worktree`) waits for `entry`.
 - `ink stage` has no `--renormalize`; the library does
   (`AddFileOptions::renormalize`).
 
 ## Order
 
 1. **`attr` and line endings**: done.
-2. **Filters**: cleaning is done. Smudging comes with `entry`.
+2. **Filters**: done.
 3. **`ident`**.
 4. **`working-tree-encoding`**, which needs an encoding library that agrees
    with git's use of `iconv`.
 
 `:(attr)` pathspecs need only the lookup, and are done (`plan/pathspec.md`).
 
-Cleaning (work tree to object) is enough for `git add`. Smudging (object to
-work tree) is needed when `entry` writes files, for `git switch` and
-`git clone`.
+Cleaning (work tree to object) is for `ink stage`, and smudging (object to work
+tree) for `ink switch`.
 
 ## How filters run
 
-- **One command per file** (`clean`). The contents go to its standard input
+- **One command per file** (`clean`, `smudge`). The contents go to its standard input
   while its output is read. `%f` in the command is the quoted path.
 - **`process`** is one program for all files (protocol `git-filter-client`,
-  version 2). If it is set, `clean` and `smudge` are not used. A program that
+  version 2). For smudging it also gets the ref, the commit and the blob. If it
+  is set, `clean` and `smudge` are not used. A program that
   answers `abort` is not asked again. One that breaks the protocol is killed,
   and started again for the next file.
 - **`Repository` owns the programs.** Dropping it closes their input and waits
   for them to end.
 - **No program runs unless the caller passed it** in `Conversion::filters`.
   `Discovered::open` passes those of the configuration.
-- **Failures.** If an optional filter fails, the file is stored unfiltered and
-  `filter_error` has the reason, which `ink stage` prints. If
+- **Failures.** If an optional filter fails, the file is stored or written
+  unfiltered, and the reason is returned, which `ink` prints. If
   `filter.<name>.required` is set, as Git LFS does, it is an error.
 - **Filters block**, one at a time. The `async` build runs them on a thread for
   blocking work (`spawn_blocking`).
 - **`delay`** lets a program answer later, so that LFS can download several
-  files at once. It is only for writing files, and is offered but never used.
+  files at once. It is offered but never used.
 
 ## Tests
 
@@ -102,4 +102,5 @@ and contents, over new files and over blobs that have CRLF.
 commands that work, fail or do nothing, and for `tests/filter.py`, a `process`
 program that can misbehave. That program's log shows that it is started and
 asked as by git. Git LFS 3.7.1 was tried by hand: `ink stage` gives the same
-index as `git add`.
+index as `git add`. Writing files is tested with `ink switch`
+(`plan/switch.md`).

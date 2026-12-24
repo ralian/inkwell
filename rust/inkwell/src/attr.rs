@@ -3,7 +3,7 @@
 //! [`Repository::attributes`] looks a path up, and [`AttrFiles`] many. `plan/convert.md` lists what
 //! differs from git.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 
@@ -238,6 +238,9 @@ pub struct AttrFiles<'a, O = FileStore, R = FileRefStore> {
     /// The `.gitattributes` of each directory, if it has one. The path is
     /// empty, or has a `/` at the end.
     dirs: HashMap<Vec<u8>, Option<Frame>>,
+    /// `GIT_ATTR_CHECKOUT`: the index comes first, and these files are about to
+    /// be removed.
+    checkout: Option<&'a HashSet<Vec<u8>>>,
 }
 
 struct GlobalFrames {
@@ -257,6 +260,23 @@ impl<'a, O: ObjectStore, R: RefStore> AttrFiles<'a, O, R> {
             index,
             global: None,
             dirs: HashMap::new(),
+            checkout: None,
+        }
+    }
+
+    /// `git_attr_set_direction(GIT_ATTR_CHECKOUT)`: the attributes for writing
+    /// files. A `.gitattributes` in the index counts more than the file.
+    ///
+    /// * `index`: the index after the checkout.
+    /// * `removed`: the files that the checkout removes.
+    pub(crate) fn for_checkout(
+        repo: &'a Repository<O, R>,
+        index: &'a IndexState,
+        removed: &'a HashSet<Vec<u8>>,
+    ) -> Self {
+        Self {
+            checkout: Some(removed),
+            ..Self::new(repo, index)
         }
     }
 
@@ -308,22 +328,41 @@ impl<'a, O: ObjectStore, R: RefStore> AttrFiles<'a, O, R> {
     #[maybe_async::maybe_async]
     async fn read_dir(&self, dir: &[u8]) -> io::Result<Option<Frame>> {
         let name = [dir, b".gitattributes"].concat();
-        let macros = dir.is_empty();
-        let file = worktree_path(self.repo.worktree(), &name);
-        let is_link = fs::symlink_metadata(&file).await;
-        if !is_link.is_ok_and(|file| file.is_symlink()) {
-            let frame = read_file(&file, dir.len(), macros).await;
-            if frame.is_some() {
-                return Ok(frame);
+        if let Some(removed) = self.checkout {
+            let staged = self.read_staged(&name, dir.len()).await?;
+            if staged.is_some() || removed.contains(&name) {
+                return Ok(staged);
             }
+            return Ok(self.read_worktree(&name, dir.len()).await);
         }
-        if self.index.sparse_dir_of(&name).is_some() {
+        match self.read_worktree(&name, dir.len()).await {
+            Some(frame) => Ok(Some(frame)),
+            None => self.read_staged(&name, dir.len()).await,
+        }
+    }
+
+    /// `read_attr_from_file` for a `.gitattributes`, which may not be a
+    /// symbolic link.
+    #[maybe_async::maybe_async]
+    async fn read_worktree(&self, name: &[u8], base_len: usize) -> Option<Frame> {
+        let file = worktree_path(self.repo.worktree(), name);
+        let metadata = fs::symlink_metadata(&file).await;
+        if metadata.is_ok_and(|file| file.is_symlink()) {
+            return None;
+        }
+        read_file(&file, base_len, base_len == 0).await
+    }
+
+    /// `read_attr_from_index`
+    #[maybe_async::maybe_async]
+    async fn read_staged(&self, name: &[u8], base_len: usize) -> io::Result<Option<Frame>> {
+        if self.index.sparse_dir_of(name).is_some() {
             return Err(unsupported(
                 "attributes in a sparse index are not supported",
             ));
         }
-        let data = self.index.read_blob(self.repo, &name).await?;
-        Ok(data.map(|data| Frame::parse(&data, dir.len(), macros)))
+        let data = self.index.read_blob(self.repo, name).await?;
+        Ok(data.map(|data| Frame::parse(&data, base_len, base_len == 0)))
     }
 
     /// `builtin_object_mode_attr`: the value of `builtin_objectmode`, which

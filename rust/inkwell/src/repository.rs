@@ -284,6 +284,10 @@ impl<O, R> Repository<O, R> {
     pub(crate) fn conversion(&self) -> &Conversion {
         &self.conversion
     }
+
+    pub(crate) fn filters(&self) -> &FilterRunner {
+        &self.filters
+    }
 }
 
 #[maybe_async::maybe_async]

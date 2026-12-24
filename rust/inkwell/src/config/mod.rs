@@ -4,6 +4,7 @@
 //! reads them with everything they include, and [`Config`] looks settings up.
 //! `plan/config.md` lists what differs from git.
 
+mod edit;
 mod env;
 mod read;
 mod settings;
@@ -16,6 +17,7 @@ use std::path::{Path, PathBuf};
 use crate::parse;
 use crate::tempfile::fs;
 
+pub(crate) use edit::set_upstream;
 pub use env::ConfigEnv;
 pub(crate) use env::hostname;
 pub use read::ConfigRepo;

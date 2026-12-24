@@ -354,7 +354,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("attr", "convert"),
         "`attr`, `convert`",
-        "`ident`, encodings, writing files",
+        "`ident`, encodings",
         "convert.md",
     ),
     (
@@ -367,9 +367,23 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     (
         "Git",
         ("diff-lib",),
-        "`stage`",
-        "everything but finding the files to stage",
+        "`stage`, `checkout`",
+        "everything but finding the files to stage and the local changes",
         "stage.md",
+    ),
+    (
+        "Git",
+        ("unpack-trees", "entry", "symlinks"),
+        "`checkout`",
+        "three-way merges, sparse checkouts, submodules, `core.ignoreCase`",
+        "switch.md",
+    ),
+    (
+        "Git",
+        ("branch", "worktree"),
+        "`branch`",
+        "everything but upstreams and noticing branches that are in use",
+        "switch.md",
     ),
     (
         "Git",

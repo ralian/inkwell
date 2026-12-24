@@ -88,7 +88,7 @@ pub async fn changed_files<O: ObjectStore, R: RefStore>(
 /// `check_removed`: the stat data of an entry's file, or `None` if it was
 /// removed.
 #[maybe_async::maybe_async]
-async fn existing_file(
+pub(crate) async fn existing_file(
     repo: &impl IndexRepository,
     entry: &CacheEntry,
     dirs: &mut LeadingDirs,

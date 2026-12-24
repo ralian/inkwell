@@ -20,6 +20,7 @@ mod disk;
 mod worktree;
 
 use std::cmp::Ordering;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::Path;
@@ -769,6 +770,30 @@ impl IndexState {
         self.entries = merged;
         self.changes |= CE_ENTRY_ADDED | CE_ENTRY_REMOVED;
         true
+    }
+
+    /// Replace or remove many entries at once, and invalidate their directories
+    /// in the cache tree.
+    ///
+    /// * `changes`: the new entry of each path, or `None` to remove it. The
+    ///   entries that a path has at any stage go. No path may be both a file and
+    ///   a directory afterwards.
+    pub(crate) fn replace_paths(&mut self, changes: BTreeMap<Vec<u8>, Option<CacheEntry>>) {
+        if changes.is_empty() {
+            return;
+        }
+        changes.keys().for_each(|path| self.invalidate_path(path));
+        self.entries.retain(|ce| !changes.contains_key(&ce.name));
+        let added = changes.into_values().flatten();
+        self.entries.extend(added);
+        self.entries.sort_by(CacheEntry::index_order);
+        self.changes |= CE_ENTRY_ADDED | CE_ENTRY_REMOVED;
+    }
+
+    /// `resolve_undo_clear_index`: forget how conflicts were resolved.
+    pub fn clear_resolve_undo(&mut self) {
+        let extensions = &mut self.extensions;
+        extensions.retain(|extension| extension.signature != *disk::EXT_RESOLVE_UNDO);
     }
 
     /// Put the entries in order after

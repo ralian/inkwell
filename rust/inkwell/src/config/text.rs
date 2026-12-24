@@ -1,6 +1,8 @@
 //! The syntax of configuration files and of the variables that `git -c`
 //! sets.
 
+use std::ops::Range;
+
 use super::ConfigEntry;
 use crate::ctype::is_space;
 
@@ -20,12 +22,19 @@ struct Source<'a> {
 /// `git_parse_source`: the settings in a file, or the number of the line
 /// with an error.
 pub fn parse_file(data: &[u8]) -> Result<Vec<ConfigEntry>, usize> {
+    let entries = parse_with_ranges(data)?;
+    Ok(entries.into_iter().map(|(entry, _)| entry).collect())
+}
+
+/// Like [`parse_file`], but also returns where each setting is: from its key to
+/// the end of its last line.
+pub fn parse_with_ranges(data: &[u8]) -> Result<Vec<(ConfigEntry, Range<usize>)>, usize> {
     let mut source = Source {
         rest: data.strip_prefix(BOM).unwrap_or(data),
         line: 1,
         eof: false,
     };
-    let entries = source.entries();
+    let entries = source.entries(data.len());
     entries.ok_or(source.line)
 }
 
@@ -47,7 +56,8 @@ impl Source<'_> {
         byte
     }
 
-    fn entries(&mut self) -> Option<Vec<ConfigEntry>> {
+    /// * `len`: the length of the file.
+    fn entries(&mut self, len: usize) -> Option<Vec<(ConfigEntry, Range<usize>)>> {
         let mut entries = Vec::new();
         let mut section = Vec::new();
         let mut comment = false;
@@ -65,7 +75,9 @@ impl Source<'_> {
                 byte if byte.is_ascii_alphabetic() => {
                     let mut key = section.clone();
                     key.push(byte.to_ascii_lowercase());
-                    entries.push(self.entry(key)?);
+                    let start = len - self.rest.len() - 1;
+                    let entry = self.entry(key)?;
+                    entries.push((entry, start..len - self.rest.len()));
                 }
                 _ => return None,
             }

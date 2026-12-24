@@ -35,7 +35,7 @@ const THREAD_COST: usize = 10_000;
 const IEOT_VERSION: u32 = 1;
 
 const EXT_TREE: &[u8; 4] = b"TREE";
-const EXT_RESOLVE_UNDO: &[u8; 4] = b"REUC";
+pub(super) const EXT_RESOLVE_UNDO: &[u8; 4] = b"REUC";
 const EXT_UNTRACKED: &[u8; 4] = b"UNTR";
 const EXT_FSMONITOR: &[u8; 4] = b"FSMN";
 const EXT_SPARSE_DIRECTORIES: &[u8; 4] = b"sdir";

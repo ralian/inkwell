@@ -34,8 +34,8 @@ For a line with `[bin]`, the status is that of the `ink` command.
 
 ## What works today
 
-`ink stage`, `ink unstage` (`plan/stage.md`) and `ink commit`
-(`plan/commit.md`) work from end to end. No other command does, because
+`ink stage`, `ink unstage` (`plan/stage.md`), `ink commit` (`plan/commit.md`)
+and `ink switch` (`plan/switch.md`) work from end to end. No other command does, because
 formatting, printing and the commands themselves are not ported. What works is
 the part of each command between them:
 
@@ -44,8 +44,8 @@ the part of each command between them:
 | `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, `-p` |
 | `git reset -- <pathspec>` | everything for plain files, back to `HEAD` (Rust) | other trees than `HEAD` in `ink unstage`, sparse checkouts, `-p`, `-N` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor, and `--amend` (Rust) | paths, `-a`, signing, concluding merges, statistics in the summary |
-| `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | walking several trees at once (`tree-walk`), `unpack-trees`, writing files (`entry`) and converting them |
-| `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
+| `git switch` | everything for plain files, with `-c`, `-C`, `-d`, `--orphan`, `--discard-changes`, branches of remotes and upstreams (Rust) | `ident` and encodings, `-m`, submodules, sparse checkouts, `core.ignoreCase` |
+| `git clone` | nothing on its own; the object, delta, index and checkout pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack` |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
 | `git unpack-objects` | inflating, applying deltas and storing objects | reading a pack from a stream: packs are only read with their index |
 | `git hash-object -w` | bytes of any type; files as blobs, with line endings and filters applied (Rust) | `ident` and encodings, checking the syntax of trees, commits and tags, streaming |
@@ -71,17 +71,16 @@ So these workflows are possible:
    branch that `HEAD` points to, if it is still at the parent commit. Python can
    do this too, but has to write the trees itself
    (`tests/test_repository.py`).
-5. **Manage refs.** Create, move, delete and list branches and tags, and read
+5. **Change branches.** `ink switch`, or `checkout::TreeSwitch` for the index and
+   the files.
+6. **Manage refs.** Create, move, delete and list branches and tags, and read
    reflogs, in Rust or Python.
-6. **Find objects by name.** Resolve what `git rev-parse` resolves to a single
+7. **Find objects by name.** Resolve what `git rev-parse` resolves to a single
    object, find merge bases and upstream branches, and shorten IDs and names
    of refs, in Rust or Python (`plan/object-name.md`).
 
 What unblocks the most, in order:
 
-- **`tree-walk` and `unpack-trees`**: parsing trees is done (`object`). Walking
-  several at once remains. With `entry` and the other direction of `convert`,
-  which write files, it gives `switch`, and the checkout at the end of `clone`.
 - **`diff` and `pretty`**: `xdiff` is done. They give the statistics of
   `git commit`, and most of what other commands print. `ls-tree` and `cat-file`
   need less: `quote` and a printer for tree entries.
@@ -321,43 +320,46 @@ tree and index to match, then point `HEAD` at the branch.
 cmd_switch → checkout_main                      [bin] builtin/checkout.c
 ├─ parse_branchname_arg                         [bin]
 │  └─ repo_get_oid_mb                           object-name.c → refs.c       ported
-├─ setup_new_branch_info_and_source_tree
+├─ setup_new_branch_info_and_source_tree                                     ported
 │  ├─ lookup_commit_reference_gently            commit.c                     ported (`Names::peel`)
-│  └─ repo_parse_tree_indirect                  tree.c → odb.c               ported (`Names::peel`, `object::parse_tree`)
-└─ checkout_branch → switch_branches            [bin]
+│  └─ repo_parse_tree_indirect                  tree.c → odb.c               ported (`object::parse_tree`)
+├─ unique_tracking_name  (--guess)              [bin] checkout.c → remote.c  ported (`Tracking::stored_refs`)
+├─ die_if_some_operation_in_progress            [bin] → wt-status.c          ported (`branch::Operation`)
+├─ die_if_switching_to_a_branch_in_use          [bin] → branch.c, worktree.c ported (`branch::worktree_using`)
+└─ checkout_branch → switch_branches            [bin]                        ported
    ├─ refs_resolve_refdup("HEAD")               refs.c                       ported
-   ├─ merge_working_tree                        [bin]
+   ├─ merge_working_tree                        [bin]                        ported
    │  ├─ repo_hold_locked_index                 lockfile.c                   ported
    │  ├─ repo_read_index_preload                (as in git add)              ported
    │  ├─ refresh_index                          read-cache.c                 ported
    │  ├─ init_tree_desc  (old and new tree)     tree-walk.c                  ported (`object::parse_tree`)
-   │  ├─ unpack_trees(2, trees, twoway_merge)   unpack-trees.c
-   │  │  ├─ traverse_trees                      tree-walk.c
-   │  │  │  └─ unpack_callback (per path)       unpack-trees.c
-   │  │  │     ├─ unpack_single_entry → call_unpack_fn
-   │  │  │     │  └─ twoway_merge               unpack-trees.c
-   │  │  │     │     ├─ verify_uptodate         (local edits block the switch)
-   │  │  │     │     ├─ verify_absent           (untracked files block the switch) → dir.c
-   │  │  │     │     └─ merged_entry / deleted_entry  (mark CE_UPDATE / CE_REMOVE)
-   │  │  │     └─ traverse_trees_recursive      (into subdirectories)
-   │  │  └─ check_updates                       unpack-trees.c
-   │  │     ├─ unlink_entry  (CE_REMOVE)        entry.c
-   │  │     └─ checkout_entry  (CE_UPDATE)      entry.c, parallel-checkout.c
-   │  │        └─ write_entry
+   │  ├─ unpack_trees(2, trees, twoway_merge)   unpack-trees.c               ported (`TreeSwitch::apply`)
+   │  │  ├─ traverse_trees                      tree-walk.c                  not needed (maps from paths to entries)
+   │  │  │  └─ unpack_callback (per path)       unpack-trees.c               not needed (as above)
+   │  │  │     ├─ twoway_merge                  unpack-trees.c               ported
+   │  │  │     │  ├─ verify_uptodate            (local edits block it)       ported
+   │  │  │     │  ├─ verify_absent              → dir.c                      ported (untracked files block it)
+   │  │  │     │  └─ merged_entry, deleted_entry                             ported
+   │  │  │     └─ traverse_trees_recursive      (into subdirectories)        not needed (as above)
+   │  │  └─ check_updates                       unpack-trees.c               ported
+   │  │     ├─ unlink_entry  (CE_REMOVE)        entry.c                      ported
+   │  │     └─ checkout_entry  (CE_UPDATE)      entry.c                      ported (no parallel-checkout.c)
+   │  │        └─ write_entry                                                ported
    │  │           ├─ odb_read_object (blob)     odb.c                        ported
-   │  │           ├─ convert_to_working_tree    convert.c, attr.c            partly (the attributes)
-   │  │           └─ create_file, fill_stat_cache_info  entry.c, statinfo.c  partly (stat data only)
+   │  │           ├─ convert_to_working_tree    convert.c, attr.c            partly (no `ident`, no encodings)
+   │  │           └─ create_file, fill_stat_cache_info  entry.c, statinfo.c  ported
    │  ├─ cache_tree_update                      cache-tree.c                 ported
    │  ├─ write_locked_index                     read-cache.c                 ported (as in git add)
-   │  └─ show_local_changes                     diff-lib.c → diff.c          (the "M file" list)
-   ├─ orphaned_commit_warning  (detached only)  revision.c
-   ├─ update_refs_for_switch                    [bin]
-   │  ├─ create_branch  (-c only)               branch.c → refs.c            partly (checking the name, `Names::branch_ref`)
-   │  ├─ refs_update_symref("HEAD", refs/heads/<b>)  refs.c → refs/files-backend.c  ported
-   │  │                                         (HEAD.lock, logs/HEAD)
-   │  └─ remove_branch_state                    branch.c → path.c
-   ├─ report_tracking                           remote.c                     partly (finding the upstream branch)
-   └─ run_hooks("post-checkout")                hook.c                       partly (`Hooks::run`; nothing calls it)
+   │  ├─ run_hooks("post-index-change")         hook.c                       ported
+   │  └─ show_local_changes                     diff-lib.c → diff.c          ported (`checkout::local_changes`)
+   ├─ orphaned_commit_warning  (detached only)  revision.c                   ported (`only_reachable_from`)
+   ├─ update_refs_for_switch                    [bin]                        ported
+   │  ├─ create_branch  (-c only)               branch.c → refs.c            ported
+   │  │  └─ setup_tracking                      branch.c → config.c          ported (`branch::Upstream`; no inherit)
+   │  ├─ refs_update_symref("HEAD", …)          refs.c                       ported (HEAD.lock, logs/HEAD)
+   │  └─ remove_branch_state                    branch.c → path.c            ported
+   ├─ report_tracking                           remote.c                     ported
+   └─ run_hooks("post-checkout")                hook.c                       ported
 ```
 
 If the two-way merge fails because of local edits and `--merge` was given,
@@ -428,15 +430,15 @@ cmd_clone                                       [bin] builtin/clone.c
 ├─ update_head                                  [bin]
 │  ├─ refs_update_symref("HEAD", refs/heads/<b>)                             ported
 │  ├─ refs_update_ref(refs/heads/<b>)                                        ported
-│  └─ install_branch_config                     branch.c → config.c
+│  └─ install_branch_config                     branch.c → config.c          ported (`Upstream::save`)
 ├─ transport_disconnect                         transport.c
 └─ checkout                                     [bin]
    ├─ repo_hold_locked_index                    lockfile.c                   ported
    ├─ repo_parse_tree_indirect                  tree.c → odb.c → packfile.c  ported (as in git switch)
-   ├─ unpack_trees(1, tree, oneway_merge)       unpack-trees.c               (as in git switch)
-   │  └─ check_updates → checkout_entry         entry.c, parallel-checkout.c (every file is new)
+   ├─ unpack_trees(1, tree, oneway_merge)       unpack-trees.c               ported (`LocalChanges::Discard`)
+   │  └─ check_updates → checkout_entry         entry.c                      ported (as in git switch)
    ├─ write_locked_index                        read-cache.c                 ported
-   └─ run_hooks("post-checkout")                hook.c                       partly (`Hooks::run`; nothing calls it)
+   └─ run_hooks("post-checkout")                hook.c                       partly (`Hooks::run`; only `ink switch` calls it)
 ```
 
 A local clone (`git clone /path`) skips the transport: `clone_local`

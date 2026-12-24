@@ -336,6 +336,19 @@ fn fill_stat(entry: &mut CacheEntry, stat: &Stat, assume_unchanged: bool) {
     }
 }
 
+impl IndexState {
+    /// `update_ce_after_write`: record that the file of an entry was just
+    /// written.
+    ///
+    /// * `pos`: the entry's position.
+    /// * `stat`: from `lstat` of the file.
+    /// * `assume_unchanged`: `core.ignoreStat`.
+    pub(crate) fn mark_written(&mut self, pos: usize, stat: &Stat, assume_unchanged: bool) {
+        fill_stat(&mut self.entries[pos], stat, assume_unchanged);
+        self.changes |= CE_ENTRY_CHANGED;
+    }
+}
+
 #[maybe_async::maybe_async]
 impl IndexState {
     /// `ie_match_stat`: how a file differs from `entry`, by its stat data,

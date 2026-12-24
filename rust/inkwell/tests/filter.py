@@ -42,10 +42,11 @@ offered = read_list()
 assert offered == [b"capability=clean\n", b"capability=smudge\n", b"capability=delay\n"]
 write(*(f"capability={name}\n".encode() for name in sys.argv[2:]))
 while True:
-    command, path = read_list()
+    command, path, *details = read_list()
     data = b"".join(read_list())
     name = path.removeprefix(b"pathname=").removesuffix(b"\n").decode()
-    log(f"{command.decode().strip()} {name} {len(data)}")
+    details = "".join(f" {detail.decode().strip()}" for detail in details)
+    log(f"{command.decode().strip()} {name} {len(data)}{details}")
     kind = name.split("/")[-1]
     if kind in ("error", "abort", "strange"):
         write(f"status={kind}\n".encode())

@@ -125,7 +125,7 @@ pub fn run(args: &Args) -> Outcome {
             skip_if_unchanged: true,
         };
         if stager.index.write_locked(&repo, lock, &options)? {
-            index_changed(hooks.as_ref(), false);
+            index_changed(hooks.as_ref(), false, false);
         }
     }
     Ok(if stager.failed {

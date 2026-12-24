@@ -152,7 +152,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Converted components
 
-64 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+69 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
 
 | Project | Components | Rust | Missing | Page |
 |---|---|---|---|---|
@@ -185,9 +185,11 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `ident` | `ident` | asking DNS for the domain | `plan/commit.md` |
 | Git | `hook` | `hook` | running several at once | `plan/hook.md` |
 | Git | `pathspec` | `pathspec` | pathspecs from a file, a depth limit, sparse index | `plan/pathspec.md` |
-| Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
+| Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings | `plan/convert.md` |
 | Git | `pkt-line`, `sub-process` | `pkt_line`, `filter` | everything that filters do not need | `plan/convert.md` |
-| Git | `diff-lib` | `stage` | everything but finding the files to stage | `plan/stage.md` |
+| Git | `diff-lib` | `stage`, `checkout` | everything but finding the files to stage and the local changes | `plan/stage.md` |
+| Git | `unpack-trees`, `entry`, `symlinks` | `checkout` | three-way merges, sparse checkouts, submodules, `core.ignoreCase` | `plan/switch.md` |
+| Git | `branch`, `worktree` | `branch` | everything but upstreams and noticing branches that are in use | `plan/switch.md` |
 | Git | `submodule` | `read_cache`, `pathspec` | everything but noticing paths in submodules | `plan/stage.md` |
 | Git | `sequencer`, `wt-status` | `commit` | everything but message cleanup, moving `HEAD`, noticing unfinished merges | `plan/commit.md` |
 | Git | `quote` | `parse`, `filter` | everything but reading C-style quotes and quoting for the shell | `plan/parse.md` |

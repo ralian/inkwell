@@ -361,6 +361,17 @@ pub(crate) mod fs {
         std::fs::read_link(path)
     }
 
+    #[cfg(unix)]
+    pub fn symlink(target: &Path, path: &Path) -> io::Result<()> {
+        std::os::unix::fs::symlink(target, path)
+    }
+
+    /// Git for Windows makes these only with special rights.
+    #[cfg(not(unix))]
+    pub fn symlink(_target: &Path, _path: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
         std::fs::rename(from, to)
     }
@@ -506,6 +517,17 @@ pub(crate) mod fs {
 
     pub async fn read_link(path: &Path) -> io::Result<PathBuf> {
         tokio::fs::read_link(path).await
+    }
+
+    #[cfg(unix)]
+    pub async fn symlink(target: &Path, path: &Path) -> io::Result<()> {
+        tokio::fs::symlink(target, path).await
+    }
+
+    /// Git for Windows makes these only with special rights.
+    #[cfg(not(unix))]
+    pub async fn symlink(_target: &Path, _path: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 
     pub async fn rename(from: &Path, to: &Path) -> io::Result<()> {

@@ -78,7 +78,7 @@ The index can only be used through names such as `:path`.
 | `odb` reads | replaced objects, promisor remotes, the multi-pack index, the delta base cache | `plan/odb.md` |
 | `odb` writes | shared permissions, compression and `fsync` settings, compatibility IDs, transactions, streaming | `plan/odb.md` |
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
-| `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
+| `attr`, `convert` | `ident`, encodings | `plan/convert.md` |
 | `pathspec`, `dir` | pathspecs from a file, the untracked cache, `core.ignoreCase` | `plan/pathspec.md`, `plan/dir.md` |
 | `hook` | running several at once | `plan/hook.md` |
 
