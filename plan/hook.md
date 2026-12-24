@@ -41,10 +41,11 @@ decides what that means. The library prints nothing.
 |---|---|---|---|
 | `post-index-change` | after the index was written | `0 0`; `0 1` in `ink unstage` | ignored |
 | `pre-commit` | after that | none | no commit, exit status 1 |
-| `prepare-commit-msg` | before the editor | `COMMIT_EDITMSG`, and `message` with `-m` or `-F` | no commit, exit status 1 |
+| `prepare-commit-msg` | before the editor | `COMMIT_EDITMSG`, and `message` with `-m` or `-F`, or `commit HEAD` with `--amend` | no commit, exit status 1 |
 | `commit-msg` | after the editor | `COMMIT_EDITMSG` | no commit, exit status 1 |
 | `reference-transaction` | in each phase of a ref update | the phase | no commit, exit status 128, in `preparing` and `prepared`; otherwise ignored |
 | `post-commit` | before the summary | none | ignored |
+| `post-rewrite` | after that, with `--amend` | `amend`; the old and the new ID as input | ignored |
 
 `--no-verify` skips `pre-commit` and `commit-msg`, as in git. `--no-hooks`, which
 git does not have, skips all of them.

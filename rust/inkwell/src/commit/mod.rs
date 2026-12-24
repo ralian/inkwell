@@ -2,6 +2,7 @@
 //!
 //! `plan/commit.md` lists what is missing.
 
+mod amend;
 mod message;
 
 use std::fmt;
@@ -15,6 +16,7 @@ use crate::odb::{ObjectStore, ObjectType};
 use crate::refs::{Change, Expected, RefError, RefLog, RefStore, RefUpdate, RefValue};
 use crate::tempfile::fs;
 
+pub use amend::Replaced;
 pub use message::{Cleanup, comment_prefix, commented, cut_line, strip_space};
 
 /// Why a commit could not be made.
@@ -62,6 +64,8 @@ pub struct NewCommit<'a> {
     /// The encoding of `message` from [`commit_encoding`], or `None` for
     /// UTF-8.
     pub encoding: Option<&'a [u8]>,
+    /// More headers, as whole lines, from [`Replaced`]. Usually empty.
+    pub extra_headers: &'a [u8],
     /// The message, cleaned up.
     pub message: &'a [u8],
 }
@@ -93,6 +97,7 @@ impl NewCommit<'_> {
         for (key, value) in headers.into_iter().chain(encoding) {
             data.extend([key, &value, b"\n"].concat());
         }
+        data.extend(self.extra_headers);
         data.push(b'\n');
         data.extend(self.message);
         match self.encoding {
@@ -143,8 +148,12 @@ impl NewCommit<'_> {
 /// * `config`: the repository's configuration.
 pub fn commit_encoding(config: &Config) -> Result<Option<&[u8]>, ConfigError> {
     let encoding = config.string("i18n.commitencoding")?;
-    let is_utf8 = |name: &[u8]| [&b"utf-8"[..], b"utf8"].contains(&&name.to_ascii_lowercase()[..]);
     Ok(encoding.filter(|name| !is_utf8(name)))
+}
+
+/// `is_encoding_utf8`
+fn is_utf8(name: &[u8]) -> bool {
+    [&b"utf-8"[..], b"utf8"].contains(&&name.to_ascii_lowercase()[..])
 }
 
 /// `ensure_utf8`: take every byte that is not part of valid UTF-8 for

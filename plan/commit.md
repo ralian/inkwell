@@ -5,7 +5,7 @@ without paths. The parts that do not need a terminal are in the library:
 
 ```rust
 let author = Ident::new(Role::Author, &config, &ident_env, now)?;
-let commit = NewCommit { tree, parents, author: &author, committer: &committer, encoding, message: &message };
+let commit = NewCommit { tree, parents, author: &author, committer: &committer, encoding, extra_headers: b"", message: &message };
 let committed = commit.write_to_head(&repo, head, b"commit").await?;
 ```
 
@@ -14,6 +14,8 @@ let committed = commit.write_to_head(&repo, head, b"commit").await?;
 | `fmt_ident`, `git_committer_info` | `ident::Ident::new`, `Ident::line` |
 | `GIT_AUTHOR_*`, `GIT_COMMITTER_*`, `EMAIL`, `getpwuid`, `/etc/mailname` | `ident::IdentEnv` |
 | `write_commit_tree`, `ensure_utf8`, `commit_tree_extended`, `update_head_with_reflog` | `commit::NewCommit::write_to_head` |
+| `read_commit_message`, `read_commit_extra_headers` | `commit::Replaced::read`, for `--amend` |
+| `split_ident_line`, `determine_author_info` | `ident::IdentVars::from_line` |
 | `get_cleanup_mode`, `cleanup_message`, `message_is_empty` | `commit::Cleanup` |
 | `strbuf_stripspace` | `commit::strip_space` |
 | `strbuf_add_commented_lines`, `wt_status_append_cut_line`, `core.commentString` | `commit::commented`, `cut_line`, `comment_prefix` |
@@ -46,6 +48,23 @@ let committed = commit.write_to_head(&repo, head, b"commit").await?;
 
 `plan/hook.md` describes the hooks.
 
+**Amending.** `--amend` makes a commit that takes the place of the last one:
+
+- It gets the parents of the old commit, its author and date, and its message
+  unless there is `-m` or `-F`. The committer is new. `GIT_AUTHOR_*` do not
+  count, except for the date if the old one is damaged.
+- `--no-edit` keeps the message without opening an editor. As in git, it is
+  still cleaned up.
+- Other headers of the old commit are kept, such as `mergetag`. Signatures
+  (`gpgsig`) are not, since they would not match.
+- Step 4 compares with the parent instead of `HEAD`. A merge may be the same as
+  its parent.
+- The reflog says `commit (amend)`. Nothing else keeps the old commit.
+- `prepare-commit-msg` gets `commit HEAD`, unless there is `-m` or `-F`. The
+  `post-rewrite` hook runs after `post-commit`.
+- At the boundary of a shallow clone the new commit has no parents, as in git:
+  the parents are not there, and only the old commit is listed in `shallow`.
+
 **Messages.** A message with a NUL byte is refused. One that is not valid UTF-8 is
 taken for Latin-1, with a warning, unless `i18n.commitEncoding` names another
 encoding.
@@ -66,15 +85,21 @@ editor or a hook fails, and 128 for other errors, as in git. That includes a
 - **Signing**, if `commit.gpgSign` is set, without `--no-gpg-sign`.
 - **Concluding a merge, cherry-pick, revert or squash**: if `MERGE_HEAD`,
   `CHERRY_PICK_HEAD`, `REVERT_HEAD`, `MERGE_MSG` or `SQUASH_MSG` exists.
-- `commit.template` when the editor opens, and `core.commentChar=auto` with
-  `--cleanup=strip` and a given message.
+- **Amending a commit in another encoding**, if the author, or the message that
+  is kept, is not ASCII. Git converts them with `iconv`.
+- **Copying notes** when amending, if `notes.rewriteRef` is set and there are
+  notes, unless `notes.rewrite.amend` is `false`.
+- `commit.template` when the editor opens without `--amend`.
+- `core.commentChar=auto` with `--cleanup=strip` and no editor, or with `--amend`
+  if a line of the message starts with `#`.
 
 ## Differences from git
 
-- **There are fewer options**: no paths, `-a`, `--amend`, `--author`, `--date`,
-  `--signoff`, `--fixup`, `--trailer` or `--dry-run`.
+- **There are fewer options**: no paths, `-a`, `--author`, `--date`,
+  `--reset-author`, `-C`, `-c`, `--signoff`, `--fixup`, `--trailer` or `--dry-run`.
 - **The editor does not show the status.** Below the usual hint there is only the
-  branch. `commit.verbose` and `commit.status` have no effect.
+  branch, and the author's date with `--amend`. `commit.verbose` and
+  `commit.status` have no effect.
 - **The summary has no statistics**, and `nothing to commit` comes without the
   status. A message in another encoding is not converted for the summary.
 - **DNS is not asked for the domain** of the computer. Without a configured

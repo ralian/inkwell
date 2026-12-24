@@ -8,13 +8,14 @@ use std::process::{Command, Output};
 
 use common::{INK, Repo};
 
-const EVENTS: [&str; 6] = [
+const EVENTS: [&str; 7] = [
     "pre-commit",
     "prepare-commit-msg",
     "commit-msg",
     "post-commit",
     "post-index-change",
     "reference-transaction",
+    "post-rewrite",
 ];
 
 /// Records everything that a hook can see.
@@ -124,8 +125,13 @@ fn hooks_see_the_same_as_with_git() {
     assert!(!String::from_utf8_lossy(&output.stdout).contains("out"));
     assert!(String::from_utf8_lossy(&output.stderr).contains("out\nerr\n"));
     for event in EVENTS {
-        assert!(log.contains(&format!("== .git/hooks/{event}")), "{log}");
+        let ran = log.contains(&format!("== .git/hooks/{event}"));
+        assert_eq!(ran, event != "post-rewrite", "{log}");
     }
+    let (_, log) = compare_commit(&repo, &["--amend", "-m", "x"]);
+    assert!(log.contains("== .git/hooks/post-rewrite amend\n"), "{log}");
+    compare_commit(&repo, &["--amend", "--no-edit"]);
+    compare_commit(&repo, &["--amend"]);
     compare_commit(&repo, &[]);
     compare_commit(&repo, &["-n", "-m", "x"]);
     compare_commit(&repo, &["-F", "log"]);
@@ -196,6 +202,7 @@ fn hooks_can_stop_a_commit() {
         compare_commit(&repo, &["-m", "x"]);
         compare_commit(&repo, &[]);
         compare_commit(&repo, &["-n", "-m", "x"]);
+        compare_commit(&repo, &["--amend", "--no-edit"]);
         repo.write_script(&file, RECORD);
     }
     // Refuse only once everything is locked.

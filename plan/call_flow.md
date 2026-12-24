@@ -15,9 +15,8 @@ layer, which makes them the natural first end-to-end tests for the Rust
 object store and ref store.
 
 The traces follow the code in `git/` as checked out. They keep the default
-path (no `--amend`, `--patch`, sparse checkout, submodules, or partial clone)
-and leave out option parsing, tracing, and error paths. What every command does
-first, finding the repository and reading the configuration, is in a trace of
+path (no `--patch`, sparse checkout, submodules, or partial clone) and leave out
+option parsing, tracing, and error paths. What every command does first, finding the repository and reading the configuration, is in a trace of
 its own. A function name is followed by its file when it is the first call into
 that file. `[bin]` marks code in `builtin/` or another excluded program.
 
@@ -44,7 +43,7 @@ the part of each command between them:
 |---|---|---|
 | `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, `-p` |
 | `git reset -- <pathspec>` | everything for plain files, back to `HEAD` (Rust) | other trees than `HEAD` in `ink unstage`, sparse checkouts, `-p`, `-N` |
-| `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, signing, concluding merges, statistics in the summary |
+| `git commit` | everything for a plain commit, with `-m`, `-F` or an editor, and `--amend` (Rust) | paths, `-a`, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | walking several trees at once (`tree-walk`), `unpack-trees`, writing files (`entry`) and converting them |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
@@ -248,6 +247,7 @@ cmd_commit                                      [bin] builtin/commit.c
 │  └─ odb_read_object                           odb.c → odb/source-loose.c or packfile.c  ported
 │     ├─ git_inflate                            git-zlib.c                   ported
 │     └─ patch_delta  (packed, deltified)       patch-delta.c                ported
+├─ read_commit_message  (--amend)               [bin] → pretty.c             partly (`commit::Replaced`; no `iconv`)
 ├─ prepare_index                                [bin]                        ported (without paths and `-a`)
 │  ├─ repo_hold_locked_index, repo_read_index   (as in git add)              ported
 │  ├─ refresh_index                             read-cache.c                 ported
@@ -268,6 +268,7 @@ cmd_commit                                      [bin] builtin/commit.c
 │  └─ run_commit_hook("commit-msg")                                          ported
 ├─ commit_list_insert(current_head)             commit.c                     not needed (parents are a `Vec`)
 ├─ cleanup_message, message_is_empty            sequencer.c → strbuf.c       ported (`commit::Cleanup`)
+├─ read_commit_extra_headers  (--amend)         commit.c                     ported (`commit::Replaced`)
 ├─ append_merge_tag_headers                     commit.c                     not needed (merges are refused)
 ├─ commit_tree_extended                         commit.c                     ported (`NewCommit::write_to_head`)
 │  ├─ write_commit_tree                         (tree, parent, author, committer, message)  ported
@@ -292,6 +293,7 @@ cmd_commit                                      [bin] builtin/commit.c
 ├─ repo_rerere                                  rerere.c
 ├─ run_auto_maintenance                         run-command.c                (spawns git maintenance)
 ├─ run_commit_hook("post-commit")               hook.c                       ported
+├─ commit_post_rewrite  (--amend)               sequencer.c                  partly (the hook; refused if there are notes to copy)
 └─ print_commit_summary                         sequencer.c → log-tree.c, diff.c  partly (no statistics)
 ```
 

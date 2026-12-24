@@ -192,7 +192,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `sequencer`, `wt-status` | `commit` | everything but message cleanup, moving `HEAD`, noticing unfinished merges | `plan/commit.md` |
 | Git | `quote` | `parse`, `filter` | everything but reading C-style quotes and quoting for the shell | `plan/parse.md` |
 | Git | `dir` | `dir` | untracked cache, modes of `git status` and `git clean`, `core.ignoreCase` | `plan/dir.md` |
-| Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, extra headers, walking several trees | `plan/object-name.md` |
+| Git | `commit`, `tag`, `tree-walk` | `object`, `commit` | pretty formats, signatures, walking several trees | `plan/object-name.md` |
 | Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |
 | Git | `remote`, `refspec` | `tracking` | everything but finding upstream and push branches | `plan/object-name.md` |
 | Git | `setup` | `setup` | creating repositories | `plan/setup.md` |

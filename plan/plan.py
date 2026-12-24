@@ -403,7 +403,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("commit", "tag", "tree-walk"),
         "`object`, `commit`",
-        "pretty formats, signatures, extra headers, walking several trees",
+        "pretty formats, signatures, walking several trees",
         "object-name.md",
     ),
     (

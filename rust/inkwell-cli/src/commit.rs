@@ -9,20 +9,20 @@ use std::sync::Arc;
 
 use inkwell::cache_tree::WriteTreeOptions;
 use inkwell::commit::{
-    Cleanup, NewCommit, comment_prefix, commented, commit_encoding, cut_line, strip_space,
-    unfinished_operation,
+    Cleanup, NewCommit, Replaced, comment_prefix, commented, commit_encoding, cut_line,
+    strip_space, unfinished_operation,
 };
 use inkwell::commit_reach::read_commit;
-use inkwell::date::current_time;
+use inkwell::date::{DateFormat, current_time, show_date};
 use inkwell::hash::ObjectId;
 use inkwell::hook::{HookInput, HookRun, Hooks};
-use inkwell::ident::{Ident, IdentEnv, Role};
+use inkwell::ident::{Ident, IdentEnv, IdentVars, Role};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
-use inkwell::object::subject;
+use inkwell::object::{date_of, subject};
 use inkwell::object_name::{NameSettings, Names};
 use inkwell::odb::{ObjectType, hash_object};
 use inkwell::read_cache::{IndexState, ReadOptions, RefreshOptions, WriteOptions};
-use inkwell::refs::resolve_ref;
+use inkwell::refs::{RefStore, resolve_ref};
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
 
@@ -46,6 +46,13 @@ pub struct Args {
     /// or default
     #[arg(long, value_name = "MODE")]
     cleanup: Option<String>,
+    /// Replace the last commit, and keep its author and date. Its message is
+    /// used unless there is another
+    #[arg(long)]
+    amend: bool,
+    /// Do not open an editor, and use the message as it is
+    #[arg(long)]
+    no_edit: bool,
     /// Commit even if nothing changed
     #[arg(long)]
     allow_empty: bool,
@@ -75,26 +82,56 @@ const EVENTS: [&str; 6] = [
     "post-index-change",
     "reference-transaction",
 ];
+/// Another one with `--amend`.
+const POST_REWRITE: &str = "post-rewrite";
 /// The events that `--no-verify` leaves out.
 const VERIFY: [&str; 2] = ["pre-commit", "commit-msg"];
+
+impl Args {
+    /// `use_editor`: whether the user edits the message.
+    fn edits(&self) -> bool {
+        !self.no_edit && self.message.is_empty() && self.file.is_none()
+    }
+}
 
 /// Make a commit.
 pub fn run(args: &Args) -> Outcome {
     let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
     let found = Discovered::find(Path::new("."), &env)?;
     let mut repo = found.open()?;
-    check_supported(args, &found)?;
+    let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
+    let replaced = if args.amend {
+        let oid = head.ok_or("You have nothing to amend.")?;
+        let commit = Replaced::read(&repo, &oid)?;
+        Some(commit.ok_or_else(|| format!("could not parse HEAD commit {oid}"))?)
+    } else {
+        None
+    };
+    check_supported(args, &found, &repo)?;
 
     let config = &found.config;
-    let ident_env = IdentEnv::from_vars(|name| std::env::var_os(name));
+    let mut ident_env = IdentEnv::from_vars(|name| std::env::var_os(name));
     let now = current_time();
+    let encoding = commit_encoding(config)?;
+    if let Some(replaced) = &replaced {
+        check_encoding(args, replaced, encoding)?;
+        let vars = IdentVars::from_line(&replaced.author);
+        let vars = vars.ok_or("commit 'HEAD' has a missing or malformed author line")?;
+        ident_env.author = IdentVars {
+            date: vars.date.or(ident_env.author.date),
+            ..vars
+        };
+    }
     let author = Ident::new(Role::Author, config, &ident_env, now)?;
     let committer = Ident::new(Role::Committer, config, &ident_env, now)?;
-    let encoding = commit_encoding(config)?;
     let mut hooks = CommitHooks::open(args, &found, &env)?;
 
-    let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
-    let head_tree = head.map(|oid| tree_of(&repo, &oid)).transpose()?;
+    let parents = match &replaced {
+        Some(replaced) => replaced.parents.clone(),
+        None => head.into_iter().collect(),
+    };
+    let parent_tree = parents.first().map(|oid| tree_of(&repo, oid));
+    let parent_tree = parent_tree.transpose()?;
     let mut index = write_index(&repo, &hooks)?;
     hooks.set_author(&author);
     if let Some(hooks) = &hooks.hooks {
@@ -104,24 +141,30 @@ pub fn run(args: &Args) -> Outcome {
         // It may have staged something.
         index = Staged::read(&repo)?;
     }
-    let unchanged = head_tree.map_or(index.is_empty, |tree| tree == index.tree);
-    if unchanged && !args.allow_empty {
+    let unchanged = parent_tree.map_or(index.is_empty, |tree| tree == index.tree);
+    if unchanged && !args.allow_empty && parents.len() < 2 {
+        if args.amend {
+            return Err(Abort(EMPTY_AMEND.into()).into());
+        }
         return Err(Abort("nothing to commit: no changes are staged".into()).into());
     }
 
-    let message = read_message(args, &found, &hooks)?;
+    let message = read_message(args, &found, &hooks, replaced.as_ref(), &author)?;
     let commit = NewCommit {
         tree: index.tree,
-        parents: head.into_iter().collect(),
+        parents,
         author: &author,
         committer: &committer,
         encoding,
+        extra_headers: replaced
+            .as_ref()
+            .map_or(b"", |commit| &commit.extra_headers),
         message: &message,
     };
-    let default = if head.is_some() {
-        "commit"
-    } else {
-        "commit (initial)"
+    let default = match head {
+        Some(_) if args.amend => "commit (amend)",
+        Some(_) => "commit",
+        None => "commit (initial)",
     };
     let action = std::env::var_os("GIT_REFLOG_ACTION").unwrap_or_else(|| default.into());
     let committed = commit.write_to_head(&repo, head, action.as_encoded_bytes())?;
@@ -133,6 +176,14 @@ pub fn run(args: &Args) -> Outcome {
     }
     // The commit is made, whatever this says.
     let _ = hooks.run("post-commit", &[]);
+    if let Some(old) = head.filter(|_| args.amend) {
+        // `commit_post_rewrite`
+        let input = HookInput {
+            stdin: format!("{old} {}\n", committed.oid).into_bytes(),
+            ..HookInput::new(["amend"])
+        };
+        run_hooks(hooks.hooks.as_deref(), POST_REWRITE, input);
+    }
     if !args.quiet {
         let settings = NameSettings::from_config(repo.hash_algo(), config.entries())?;
         let id = Names::new(&repo, &settings).abbreviate(&committed.oid, None)?;
@@ -140,14 +191,61 @@ pub fn run(args: &Args) -> Outcome {
         let stored = read_commit(&repo, &committed.oid)?;
         let message = stored.map_or_else(Vec::new, |commit| commit.message);
         // The commit is made, even if nobody reads this.
-        let _ = stdout().write_all(&summary(&found, &commit, &message, &id));
+        let _ = stdout().write_all(&summary(
+            &found,
+            &commit,
+            &message,
+            &id,
+            head.is_none(),
+            args.amend,
+        ));
     }
     Ok(ExitCode::SUCCESS)
 }
 
+/// `empty_amend_advice`
+const EMPTY_AMEND: &str = "\
+You asked to amend the most recent commit, but doing so would make
+it empty. You can repeat your command with --allow-empty, or you can
+remove the commit entirely with \"git reset HEAD^\".";
+
+/// Fail if text that `--amend` keeps is in another encoding.
+fn check_encoding(
+    args: &Args,
+    replaced: &Replaced,
+    encoding: Option<&[u8]>,
+) -> Result<(), Box<dyn Error>> {
+    let keeps_message = args.message.is_empty() && args.file.is_none();
+    let message = keeps_message.then_some(&replaced.message);
+    let mut texts = [&replaced.author].into_iter().chain(message);
+    if texts.any(|text| replaced.needs_conversion(text, encoding)) {
+        let name = |encoding: Option<&[u8]>| {
+            String::from_utf8_lossy(encoding.unwrap_or(b"UTF-8")).into_owned()
+        };
+        let (old, new) = (name(replaced.encoding.as_deref()), name(encoding));
+        return Err(format!(
+            "the last commit is in {old}, and converting it to {new} is not supported; use git \
+             commit"
+        )
+        .into());
+    }
+    Ok(())
+}
+
 /// Fail if git would do something that is not ported.
-fn check_supported(args: &Args, found: &Discovered) -> Result<(), Box<dyn Error>> {
+fn check_supported(
+    args: &Args,
+    found: &Discovered,
+    repo: &Repository,
+) -> Result<(), Box<dyn Error>> {
     if let Some(file) = unfinished_operation(&found.git_dir)? {
+        if args.amend {
+            return Err(format!(
+                "{file} exists: amending in the middle of a merge, cherry-pick, revert or squash \
+                 is not supported"
+            )
+            .into());
+        }
         return Err(format!(
             "{file} exists: concluding a merge, cherry-pick, revert or squash is not \
              supported; use git commit"
@@ -162,7 +260,23 @@ fn check_supported(args: &Args, found: &Discovered) -> Result<(), Box<dyn Error>
                 .into(),
         );
     }
-    let has_message = !args.message.is_empty() || args.file.is_some();
+    // `init_copy_notes_for_rewrite`
+    let refs = std::env::var_os("GIT_NOTES_REWRITE_REF");
+    let has_refs = refs.map_or(config.value("notes.rewriteref").is_some(), |refs| {
+        !refs.is_empty()
+    });
+    if args.amend
+        && has_refs
+        && config.bool("notes.rewrite.amend")?.unwrap_or(true)
+        && !repo.list_refs(b"refs/notes/")?.refs.is_empty()
+    {
+        return Err(
+            "notes.rewriteRef is set, but copying notes is not supported; set \
+             notes.rewrite.amend to false to amend without that"
+                .into(),
+        );
+    }
+    let has_message = args.amend || !args.message.is_empty() || args.file.is_some();
     if !has_message && config.value("commit.template").is_some() {
         return Err("commit.template is not supported; use -m or -F".into());
     }
@@ -181,7 +295,7 @@ struct CommitHooks {
 
 impl CommitHooks {
     fn open(args: &Args, found: &Discovered, env: &SetupEnv) -> Result<Self, Box<dyn Error>> {
-        let events = EVENTS.into_iter();
+        let events = EVENTS.into_iter().chain(args.amend.then_some(POST_REWRITE));
         let events = events.filter(|event| !(args.no_verify && VERIFY.contains(event)));
         let events: Vec<_> = events.collect();
         let hooks = (!args.no_hooks).then(|| open_hooks(found, env, &events));
@@ -195,7 +309,7 @@ impl CommitHooks {
             env: vec![("GIT_INDEX_FILE".into(), index_file.into())],
             hooks: hooks.map(Arc::new),
             no_verify: args.no_verify,
-            has_editor: args.message.is_empty() && args.file.is_none(),
+            has_editor: args.edits(),
         })
     }
 
@@ -242,13 +356,13 @@ impl CommitHooks {
     ///
     /// * `file`: `COMMIT_EDITMSG`.
     /// * `source`: where the message comes from.
-    fn run_on_message(&self, event: &str, file: &Path, source: Option<&str>) -> Result<(), Abort> {
+    fn run_on_message(&self, event: &str, file: &Path, source: &[&str]) -> Result<(), Abort> {
         let file = match &self.hooks {
             Some(hooks) => hooks.relative(file),
             None => file,
         };
         let args = [file.as_os_str()].into_iter();
-        let args: Vec<_> = args.chain(source.map(OsStr::new)).collect();
+        let args: Vec<_> = args.chain(source.iter().map(OsStr::new)).collect();
         self.run(event, &args).map(drop)
     }
 }
@@ -310,22 +424,29 @@ fn write_index(repo: &Repository, hooks: &CommitHooks) -> Result<Staged, Box<dyn
     Ok(Staged::new(repo, tree))
 }
 
-/// The message, cleaned up.
+/// `prepare_to_commit`, the second half of it: the message, cleaned up.
+///
+/// * `replaced`: the commit to amend.
+/// * `author`: the author of the new commit.
 fn read_message(
     args: &Args,
     found: &Discovered,
     hooks: &CommitHooks,
+    replaced: Option<&Replaced>,
+    author: &Ident,
 ) -> Result<Vec<u8>, Box<dyn Error>> {
     let config = &found.config;
     let given = given_message(args)?;
-    let edits = given.is_none();
+    let edits = args.edits();
     let mode = match &args.cleanup {
         Some(mode) => mode.as_bytes(),
         None => config.string("commit.cleanup")?.unwrap_or(b"default"),
     };
     let cleanup = Cleanup::from_name(mode, edits)
         .ok_or_else(|| format!("Invalid cleanup mode {}", String::from_utf8_lossy(mode)))?;
-    let comment = match comment_prefix(config)? {
+    let comment = comment_prefix(config)?;
+    let is_auto = comment.is_none();
+    let comment = match comment {
         Some(comment) => comment,
         None if !edits && cleanup == Cleanup::Strip => {
             return Err("core.commentChar=auto is not supported with --cleanup=strip".into());
@@ -333,17 +454,30 @@ fn read_message(
         None => b"#",
     };
 
-    let mut text = given.unwrap_or_default();
+    // Where it comes from, for `prepare-commit-msg`.
+    let (mut text, source) = match (given, replaced) {
+        (Some(text), _) => (text, &["message"][..]),
+        (None, Some(replaced)) => (replaced.message.clone(), &["commit", "HEAD"][..]),
+        (None, None) => (Vec::new(), &[][..]),
+    };
     if cleanup != Cleanup::Verbatim {
         text = strip_space(&text, None);
     }
     if edits {
-        text.extend(instructions(args, found, cleanup, comment));
+        let mut lines = text.split(|&byte| byte == b'\n');
+        if is_auto && lines.any(|line| line.starts_with(comment)) {
+            return Err(
+                "core.commentChar=auto is not supported if a line of the message starts \
+                        with '#'"
+                    .into(),
+            );
+        }
+        text.extend(instructions(args, found, cleanup, comment, author));
     }
     let file = found.git_dir.join("COMMIT_EDITMSG");
     let failed = |error| format!("could not use '{}': {error}", file.display());
     std::fs::write(&file, &text).map_err(failed)?;
-    hooks.run_on_message("prepare-commit-msg", &file, (!edits).then_some("message"))?;
+    hooks.run_on_message("prepare-commit-msg", &file, source)?;
     if edits {
         let worktree = found.worktree.as_deref().unwrap_or(&found.git_dir);
         editor::edit(&file, worktree, &hooks.env, config).map_err(|error| {
@@ -351,7 +485,7 @@ fn read_message(
             Abort(format!("error: {error}\n{advice}"))
         })?;
     }
-    hooks.run_on_message("commit-msg", &file, None)?;
+    hooks.run_on_message("commit-msg", &file, &[])?;
     let text = std::fs::read(&file).map_err(failed)?;
     let message = cleanup.apply(&text, comment);
     if cleanup.is_empty(&message) && !args.allow_empty_message {
@@ -401,7 +535,13 @@ fn given_message(args: &Args) -> Result<Option<Vec<u8>>, Box<dyn Error>> {
 }
 
 /// What the editor shows below the message.
-fn instructions(args: &Args, found: &Discovered, cleanup: Cleanup, comment: &[u8]) -> Vec<u8> {
+fn instructions(
+    args: &Args,
+    found: &Discovered,
+    cleanup: Cleanup,
+    comment: &[u8],
+    author: &Ident,
+) -> Vec<u8> {
     let prefix = String::from_utf8_lossy(comment);
     let intro = "Please enter the commit message for your changes. Lines starting";
     let hint = match (cleanup, args.allow_empty_message) {
@@ -431,28 +571,49 @@ fn instructions(args: &Args, found: &Discovered, cleanup: Cleanup, comment: &[u8
         Some(branch) => [b"\nOn branch ", &branch[..], b"\n"].concat(),
         None => b"\nHEAD detached\n".to_vec(),
     };
+    let date = if args.amend {
+        format!("\nDate:      {}\n", date_text(author))
+    } else {
+        String::new()
+    };
     [
         &b"\n"[..],
         &cut,
         &commented(hint.as_bytes(), comment),
+        &commented(date.as_bytes(), comment),
         &commented(&branch, comment),
     ]
     .concat()
 }
 
+/// `show_ident_date`: when the author wrote the change.
+fn date_text(author: &Ident) -> String {
+    let (time, zone) = date_of(&author.line()).unwrap_or_default();
+    show_date(time, zone, DateFormat::Normal)
+}
+
 /// `print_commit_summary`, without the statistics.
-fn summary(found: &Discovered, commit: &NewCommit, message: &[u8], id: &str) -> Vec<u8> {
+///
+/// * `is_first`: whether `HEAD` had no commit before.
+/// * `amends`: whether the author's date is not the current time.
+fn summary(
+    found: &Discovered,
+    commit: &NewCommit,
+    message: &[u8],
+    id: &str,
+    is_first: bool,
+    amends: bool,
+) -> Vec<u8> {
     let branch = found.branch.as_deref().unwrap_or(b"detached HEAD");
-    let root = if commit.parents.is_empty() {
-        " (root-commit)"
-    } else {
-        ""
-    };
+    let root = if is_first { " (root-commit)" } else { "" };
     let mut text = [b"[", branch, root.as_bytes(), b" ", id.as_bytes(), b"] "].concat();
     text.extend(subject(message));
     text.push(b'\n');
     if commit.author.person() != commit.committer.person() {
         text.extend([b" Author: ", &commit.author.person()[..], b"\n"].concat());
+    }
+    if amends {
+        text.extend(format!(" Date: {}\n", date_text(commit.author)).bytes());
     }
     if !commit.committer.explicit {
         text.extend([b" Committer: ", &commit.committer.person()[..], b"\n"].concat());

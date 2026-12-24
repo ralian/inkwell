@@ -71,6 +71,6 @@ pub fn parse_pathspec(
 /// The tree of a commit.
 pub fn tree_of(repo: &Repository, oid: &ObjectId) -> Result<ObjectId, Box<dyn Error>> {
     let commit = read_commit(repo, oid)?;
-    let commit = commit.ok_or_else(|| format!("could not parse HEAD commit {oid}"))?;
+    let commit = commit.ok_or_else(|| format!("could not parse commit {oid}"))?;
     Ok(commit.tree)
 }

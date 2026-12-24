@@ -11,7 +11,7 @@ let mut index = IndexState::read(repo.hash_algo(), repo.index_file(), &ReadOptio
 index.add_file(&repo, b"src/main.rs", &AddFileOptions::default()).await?;
 let tree = index.write_tree(&repo, &WriteTreeOptions::default(), None).await?;
 index.write_locked(&repo, lock, &WriteOptions::default()).await?;
-let commit = NewCommit { tree, parents: vec![parent], author: &author, committer: &committer, encoding: None, message };
+let commit = NewCommit { tree, parents: vec![parent], author: &author, committer: &committer, encoding: None, extra_headers: b"", message };
 commit.write_to_head(&repo, Some(parent), b"commit").await?; // `plan/commit.md`
 ```
 

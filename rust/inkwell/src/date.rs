@@ -893,6 +893,8 @@ pub fn approxidate(text: &[u8], now: Option<u64>) -> Option<u64> {
 /// `enum date_mode_type`, as far as it is needed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DateFormat {
+    /// `DATE_NORMAL`: `Thu Feb 14 20:30:45 2008 -0500`.
+    Normal,
     /// `DATE_SHORT`: `2008-02-14`.
     Short,
     /// `DATE_RFC2822`: `Thu, 14 Feb 2008 20:30:45 -0500`.
@@ -918,6 +920,15 @@ pub fn show_date(time: u64, time_zone: i32, format: DateFormat) -> String {
     };
     let year = i64::from(tm.year) + 1900;
     match format {
+        DateFormat::Normal => format!(
+            "{} {} {} {:02}:{:02}:{:02} {year} {zone:+05}",
+            &WEEKDAYS[tm.wday as usize][..3],
+            &MONTHS[tm.mon as usize][..3],
+            tm.mday,
+            tm.hour,
+            tm.min,
+            tm.sec
+        ),
         DateFormat::Short => format!("{year:04}-{:02}-{:02}", tm.mon + 1, tm.mday),
         DateFormat::Rfc2822 => format!(
             "{}, {} {} {year} {:02}:{:02}:{:02} {zone:+05}",

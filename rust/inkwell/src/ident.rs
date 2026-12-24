@@ -30,6 +30,40 @@ pub struct IdentVars {
     pub date: Option<Vec<u8>>,
 }
 
+impl IdentVars {
+    /// `split_ident_line`: the parts of a line from a commit, to use the same
+    /// person and time again. `None` if there is no address. The date is
+    /// missing if it is damaged.
+    ///
+    /// * `line`: `Name <email> 1700000000 +0100`.
+    pub fn from_line(line: &[u8]) -> Option<Self> {
+        let start = line.iter().position(|&byte| byte == b'<')?;
+        let len = line[start..].iter().position(|&byte| byte == b'>')?;
+        let name = &line[..start];
+        let name_end = name.iter().rposition(|&byte| !is_space(byte));
+        let end = line.iter().rposition(|&byte| byte == b'>')?;
+        Some(Self {
+            name: Some(name[..name_end.map_or(0, |end| end + 1)].to_vec()),
+            email: Some(line[start + 1..start + len].to_vec()),
+            date: split_date(&line[end + 1..]),
+        })
+    }
+}
+
+/// The end of `split_ident_line`: `1700000000 +0100` as `@1700000000 +0100`.
+fn split_date(text: &[u8]) -> Option<Vec<u8>> {
+    let split = |text: &[u8], matches: fn(u8) -> bool| {
+        text.iter().take_while(|&&byte| matches(byte)).count()
+    };
+    let is_digit = |byte: u8| byte.is_ascii_digit();
+    let text = &text[split(text, is_space)..];
+    let (time, rest) = text.split_at(split(text, is_digit));
+    let zone = &rest[split(rest, is_space)..];
+    let digits = split(zone.get(1..)?, is_digit);
+    let is_date = !time.is_empty() && b"+-".contains(&zone[0]) && digits > 0;
+    is_date.then(|| [b"@", time, b" ", &zone[..=digits]].concat())
+}
+
 /// The account that the process runs as.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Account {
