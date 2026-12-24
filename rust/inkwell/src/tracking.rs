@@ -6,33 +6,12 @@
 //! [`Names::push_target`](crate::object_name::Names::push_target) give them.
 
 use std::collections::HashMap;
-use std::fmt;
 
+use crate::config::{ConfigEntry, ConfigError, split_key};
 use crate::hash::HashAlgo;
 use crate::odb::OidPrefix;
 use crate::parse::maybe_bool;
 use crate::refs::{NameRules, check_refname_format};
-
-/// A setting as `git config --list -z` prints it: the key, with its section
-/// and last part in lower case, and the value. `None` is a key without `=`.
-pub type ConfigEntry = (Vec<u8>, Option<Vec<u8>>);
-
-/// A setting that git does not accept.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConfigError {
-    /// The key.
-    pub key: Vec<u8>,
-    /// What is wrong with its value.
-    pub reason: &'static str,
-}
-
-impl fmt::Display for ConfigError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}: {}", self.key.escape_ascii(), self.reason)
-    }
-}
-
-impl std::error::Error for ConfigError {}
 
 /// `enum push_default_type`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -403,19 +382,6 @@ fn rewrite(url: &[u8], rules: &[(Vec<u8>, Vec<u8>)]) -> Option<Vec<u8>> {
     // The first one if several are equally long.
     let (base, start) = matching.rev().max_by_key(|(_, start)| start.len())?;
     Some([base.as_slice(), &url[start.len()..]].concat())
-}
-
-/// The section, subsection and name of a key.
-type SplitKey<'a> = (Vec<u8>, Option<&'a [u8]>, Vec<u8>);
-
-/// `parse_config_key`: the section, the subsection and the name of a key,
-/// with those that ignore case in lower case.
-pub(crate) fn split_key(key: &[u8]) -> Option<SplitKey<'_>> {
-    let first = key.iter().position(|&byte| byte == b'.')?;
-    let last = key.iter().rposition(|&byte| byte == b'.')?;
-    let subsection = (first < last).then(|| &key[first + 1..last]);
-    let lower = |text: &[u8]| text.to_ascii_lowercase();
-    Some((lower(&key[..first]), subsection, lower(&key[last + 1..])))
 }
 
 #[cfg(test)]

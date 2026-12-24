@@ -150,7 +150,7 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 
 ## Converted components
 
-49 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
+50 of 260 Git components and 5 of 165 libgit2 components are converted, in whole or in part. The column of what is missing has only the main gaps; the page has the rest. This list is maintained by hand in `plan/plan.py`. The lists of levels below still contain these components.
 
 | Project | Components | Rust | Missing | Page |
 |---|---|---|---|---|
@@ -183,8 +183,9 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `commit`, `tag`, `tree-walk` | `object` | formatting, signatures, walking several trees, pathspecs | `plan/object-name.md` |
 | Git | `commit-reach` | `commit_reach` | everything but the merge bases of two commits | `plan/object-name.md` |
 | Git | `remote`, `refspec` | `tracking` | everything but finding upstream and push branches | `plan/object-name.md` |
+| Git | `config` | `config` | writing, line numbers of settings | `plan/config.md` |
 | Git | `object-file` | `odb`, `repository` | `convert`, `fsck` checks, streaming, transactions | `plan/repository.md` |
-| Git | `repository` | `repository` | discovery and configuration; the caller passes them | `plan/repository.md` |
+| Git | `repository` | `repository` | discovery; the caller passes the paths and settings | `plan/repository.md` |
 | libgit2 | `src/util/unix/map`, `src/util/win32/map` | `map` |  | `plan/map.md` |
 | libgit2 | `src/util/varint` | `varint` |  | `plan/varint.md` |
 | libgit2 | `src/util/wildmatch` | `wildmatch` |  | `plan/wildmatch.md` |

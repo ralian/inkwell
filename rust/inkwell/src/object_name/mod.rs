@@ -17,6 +17,7 @@ use std::io;
 use regex::bytes::RegexBuilder;
 
 use crate::commit_reach::{self, read_commit};
+use crate::config::{ConfigEntry, ConfigError, split_key};
 use crate::date::{DateFormat, approxidate, show_date};
 use crate::hash::{HashAlgo, ObjectId};
 use crate::object::{Commit, Tag, date_of};
@@ -25,7 +26,7 @@ use crate::parse;
 use crate::read_cache::IndexState;
 use crate::refs::{NameRules, RefStore, RefValue, ReflogEntry, check_refname_format, resolve_ref};
 use crate::repository::Repository;
-use crate::tracking::{ConfigEntry, ConfigError, Tracking, split_key};
+use crate::tracking::Tracking;
 
 pub use branch::{BranchKinds, Interpreted, RefMatch, tag_ref};
 pub use error::{Candidate, NameError, NameWarning};

@@ -10,6 +10,7 @@ use super::{
     CE_SKIP_WORKTREE, CE_UPTODATE, CE_VALID, CacheEntry, IndexFileOptions, IndexRepository,
     IndexState, create_ce_mode,
 };
+use crate::config::path_from_bytes;
 use crate::hash::{HashAlgo, ObjectId};
 use crate::odb::{ObjectType, hash_object};
 use crate::statinfo::{
@@ -172,11 +173,7 @@ impl LeadingDirs {
 
 /// The path of an entry in the file system.
 pub(crate) fn worktree_path(root: &Path, name: &[u8]) -> PathBuf {
-    #[cfg(unix)]
-    let name = <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(name);
-    #[cfg(not(unix))]
-    let name = String::from_utf8_lossy(name).into_owned();
-    root.join(name)
+    root.join(path_from_bytes(name))
 }
 
 /// `strbuf_readlink`: the target of a symbolic link as git stores it.
