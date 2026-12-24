@@ -471,6 +471,16 @@ impl IndexState {
             .filter(|ce| self.sparse && ce.is_sparse_dir() && name.starts_with(&ce.name))
     }
 
+    /// `die_path_inside_submodule`: the submodule that a path is inside of.
+    ///
+    /// * `path`: the path. `name/` is inside of `name`.
+    pub fn submodule_of(&self, path: &[u8]) -> Option<&CacheEntry> {
+        let slashes = path.iter().enumerate().filter(|&(_, &byte)| byte == b'/');
+        let found = slashes.filter_map(|(end, _)| self.name_pos(&path[..end]).ok());
+        let mut found = found.map(|pos| &self.entries[pos]);
+        found.find(|entry| entry.is_gitlink())
+    }
+
     /// `index_name_is_other`: whether `name` is not in the index at any
     /// stage.
     ///

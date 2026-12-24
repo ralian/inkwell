@@ -125,10 +125,14 @@ impl Pathspec {
     ///
     /// * `seen`: the marks from [`Self::matches_and_mark`].
     pub fn unmatched(&self, seen: &Seen) -> impl Iterator<Item = &[u8]> {
+        self.unmatched_items(seen).map(|item| &item.original[..])
+    }
+
+    pub(super) fn unmatched_items(&self, seen: &Seen) -> impl Iterator<Item = &Item> {
         let marks = seen.0.iter().copied().chain(std::iter::repeat(None));
         let items = self.items.iter().zip(marks);
         let unmatched = items.filter(|(item, mark)| mark.is_none() && !item.magic.exclude);
-        unmatched.map(|(item, _)| &item.original[..])
+        unmatched.map(|(item, _)| item)
     }
 }
 

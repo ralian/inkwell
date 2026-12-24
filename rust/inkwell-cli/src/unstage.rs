@@ -1,0 +1,81 @@
+//! `ink unstage`: `git reset -- <pathspec>...`, from `builtin/reset.c`.
+
+use std::ffi::OsString;
+use std::io::{Write, stdout};
+use std::path::Path;
+use std::process::ExitCode;
+
+use inkwell::lockfile::{LockRepository, hold_locked_index};
+use inkwell::pathspec::Seen;
+use inkwell::read_cache::{IndexRepository, IndexState, ReadOptions, RefreshOptions, WriteOptions};
+use inkwell::refs::resolve_ref;
+use inkwell::setup::{Discovered, SetupEnv};
+use inkwell::stage::reset_to_tree;
+
+use crate::common::{parse_pathspec, refuse_hook, refuse_sparse_checkout, tree_of};
+use crate::{Abort, Outcome};
+
+/// Take changes out of the index again, so that they are not committed.
+///
+/// The files themselves are not changed. The index gets what the last commit
+/// has.
+#[derive(clap::Args)]
+pub struct Args {
+    /// What to unstage: files, directories or patterns. Without any,
+    /// everything
+    #[arg(value_name = "PATHSPEC")]
+    pathspec: Vec<OsString>,
+    /// List only unmerged files afterwards, not all that differ from the index
+    #[arg(short, long)]
+    quiet: bool,
+    /// Go without the post-index-change hook. Git has no such option
+    #[arg(long)]
+    no_hooks: bool,
+}
+
+/// Unstage files.
+pub fn run(args: &Args) -> Outcome {
+    let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
+    let found = Discovered::find(Path::new("."), &env)?;
+    let repo = found.open()?;
+    refuse_sparse_checkout(&found)?;
+    if !args.no_hooks {
+        refuse_hook("post-index-change", "--no-hooks", &env, &found)?;
+    }
+
+    let pathspec = parse_pathspec(&args.pathspec, repo.worktree(), &found)?;
+    let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
+    let tree = head.map(|oid| tree_of(&repo, &oid)).transpose()?;
+    let lock = hold_locked_index(&repo)?;
+    let mut index = IndexState::read(repo.hash_algo(), repo.index_file(), &ReadOptions::default())?;
+    let mut seen = Seen::default();
+    reset_to_tree(&repo, &mut index, tree.as_ref(), &pathspec, &mut seen)?;
+    let unmatched = pathspec.unmatched(&seen).map(|spec| {
+        let spec = String::from_utf8_lossy(spec);
+        format!("error: pathspec '{spec}' did not match any file(s) known to git")
+    });
+    let unmatched: Vec<_> = unmatched.collect();
+    if !unmatched.is_empty() {
+        return Err(Abort(unmatched.join("\n")).into());
+    }
+
+    let options = RefreshOptions {
+        quiet: args.quiet,
+        ..RefreshOptions::default()
+    };
+    let issues = index.refresh(&repo, &options, |_| true);
+    let options = WriteOptions {
+        skip_if_unchanged: true,
+    };
+    index.write_locked(&repo, lock, &options)?;
+    let header =
+        (!args.quiet && !issues.is_empty()).then(|| b"Unstaged changes after reset:".to_vec());
+    let lines = issues.iter().map(|issue| issue.message(!args.quiet));
+    let lines = header.into_iter().chain(lines);
+    let text: Vec<_> = lines
+        .flat_map(|line| [line, b"\n".to_vec()].concat())
+        .collect();
+    // The index is written, even if nobody reads this.
+    let _ = stdout().write_all(&text);
+    Ok(ExitCode::SUCCESS)
+}

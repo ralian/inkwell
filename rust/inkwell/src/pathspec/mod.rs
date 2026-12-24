@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 
 use crate::config::{is_missing, path_from_bytes};
 use crate::parse::maybe_bool;
-use crate::read_cache::worktree_path;
+use crate::read_cache::{IndexState, worktree_path};
 use crate::tempfile::fs;
 use crate::verify_path::is_dir_sep;
 
@@ -53,6 +53,13 @@ pub enum PathspecError {
         /// The pathspec.
         spec: Vec<u8>,
     },
+    /// It leads into a submodule.
+    InSubmodule {
+        /// The pathspec.
+        spec: Vec<u8>,
+        /// The path of the submodule.
+        submodule: Vec<u8>,
+    },
     /// An absolute path could not be resolved.
     Io {
         /// The pathspec.
@@ -83,6 +90,10 @@ impl fmt::Display for PathspecError {
             Self::BeyondSymlink { spec } => {
                 let spec = text(spec);
                 write!(f, "pathspec '{spec}' is beyond a symbolic link")
+            }
+            Self::InSubmodule { spec, submodule } => {
+                let (spec, submodule) = (text(spec), text(submodule));
+                write!(f, "pathspec '{spec}' is in submodule '{submodule}'")
             }
             Self::Io { spec, error } => write!(f, "{}: {error}", text(spec)),
         }
@@ -217,9 +228,45 @@ impl Pathspec {
         }
         Ok(())
     }
+
+    /// The pathspecs, as they were given, that `git add` complains about:
+    /// they matched nothing, and are not the name of a file that exists.
+    ///
+    /// * `seen`: the marks from [`Self::matches_and_mark`].
+    /// * `worktree`: the top of the work tree.
+    pub async fn missing(&self, seen: &Seen, worktree: &Path) -> Vec<&[u8]> {
+        let mut missing = Vec::new();
+        for item in self.unmatched_items(seen) {
+            let is_pattern = item.magic.glob || item.magic.icase;
+            let path = worktree_path(worktree, &item.path);
+            // The top of the work tree may well be empty.
+            let exists =
+                item.path.is_empty() || !is_pattern && fs::symlink_metadata(&path).await.is_ok();
+            if !exists {
+                missing.push(&item.original[..]);
+            }
+        }
+        missing
+    }
 }
 
 impl Pathspec {
+    /// `die_path_inside_submodule`: fail if a pathspec leads into a
+    /// submodule.
+    ///
+    /// * `index`: the index, which has the submodules.
+    pub fn check_submodules(&self, index: &IndexState) -> Result<(), PathspecError> {
+        self.items.iter().try_for_each(|item| {
+            let path = item.path.strip_suffix(b"/").unwrap_or(&item.path);
+            index.submodule_of(path).map_or(Ok(()), |submodule| {
+                Err(PathspecError::InSubmodule {
+                    spec: item.original.clone(),
+                    submodule: submodule.name.clone(),
+                })
+            })
+        })
+    }
+
     /// Whether there are no pathspecs, so that everything matches.
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()

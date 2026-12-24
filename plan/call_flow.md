@@ -29,11 +29,11 @@ The last column shows what `rust/inkwell` has:
 
 ## What works today
 
-`ink commit` works from end to end (`plan/commit.md`). No other command does, because formatting, printing and the commands themselves are not ported. What works is the part of each command between them:
+`ink stage`, `ink unstage` (`plan/stage.md`) and `ink commit` (`plan/commit.md`) work from end to end. No other command does, because formatting, printing and the commands themselves are not ported. What works is the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | finding untracked files by pathspec, with `.gitignore`; adding files by exact path; writing blobs and the index (Rust) | the command itself, `convert` and `attr` |
+| `git add` | everything for plain files, by pathspec, with `.gitignore` (Rust) | `convert` and `attr`, submodules that are checked out, sparse checkouts, `-p` |
 | `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | `tree-walk` for whole trees, `unpack-trees`, writing files (`entry`) |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
@@ -99,7 +99,8 @@ cmd_add                                         [bin] builtin/add.c
 ├─ refresh_index                                read-cache.c                 ported
 │  └─ refresh_cache_ent → ie_match_stat         read-cache.c, statinfo.c     ported
 ├─ odb_transaction_begin                        odb/transaction.c
-├─ add_files                                    [bin]
+├─ add_files_to_cache → run_diff_files          read-cache.c, diff-lib.c     ported
+├─ add_files                                    [bin]                        ported
 │  └─ add_file_to_index → add_to_index          read-cache.c                 ported
 │     ├─ lstat, fill_stat_cache_info            statinfo.c                   ported
 │     ├─ index_file_exists, ie_match_stat       name-hash.c, read-cache.c    ported (without core.ignoreCase)

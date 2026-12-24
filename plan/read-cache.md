@@ -102,7 +102,7 @@ cache that was turned on by hand is gone.
 | `core.ignoreCase` | `name-hash`. Adding files with it set is an error, not a silent duplicate |
 | `refresh_fsmonitor`, `CE_FSMONITOR_VALID` | `fsmonitor`. Every entry is checked with `lstat` |
 | `preload_index`, threaded reading | only make large indexes faster |
-| `repo_index_has_changes`, `add_files_to_cache`, `overlay_tree_on_index` | `diff`, `pathspec`, `revision` |
+| `repo_index_has_changes`, `overlay_tree_on_index` | `diff`, `pathspec`, `revision` |
 | `prefetch_cache_entries` | the object store can fetch when asked |
 | The `post-index-change` hook | `hook`; the caller runs it |
 

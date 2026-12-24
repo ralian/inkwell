@@ -2,7 +2,7 @@
 
 `inkwell::pathspec` reads pathspecs such as `src`, `*.rs`, `:(icase)readme` and
 `:!target`, from `pathspec.c`, and matches paths with them, from `dir.c`.
-`ink stage` and `ink unstage` will use it; no command does yet.
+`ink stage` and `ink unstage` use it.
 
 ```rust
 let global = GlobalMagic::from_vars(|name| std::env::var_os(name))?;
@@ -21,6 +21,7 @@ let staged = index.entries().iter().filter(|entry| pathspec.matches_entry(entry,
 | `ce_path_match` | `Pathspec::matches_entry` |
 | `MATCHED_*` | `MatchKind` |
 | `seen`, `report_path_error` | `Seen`, `Pathspec::unmatched` |
+| `die_path_inside_submodule` | `Pathspec::check_submodules` |
 | `common_prefix` | `Pathspec::common_prefix` |
 | `prefix_path_gently`, `normalize_path_copy_len` | private |
 

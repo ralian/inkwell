@@ -1,7 +1,10 @@
 //! `ink`, the command-line tool for inkwell.
 
 mod commit;
+mod common;
 mod editor;
+mod stage;
+mod unstage;
 
 use std::error::Error;
 use std::fmt;
@@ -41,11 +44,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    Stage(stage::Args),
+    Unstage(unstage::Args),
     Commit(commit::Args),
 }
 
 fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
+        Command::Stage(args) => stage::run(&args),
+        Command::Unstage(args) => unstage::run(&args),
         Command::Commit(args) => commit::run(&args),
     };
     outcome.unwrap_or_else(|error| {

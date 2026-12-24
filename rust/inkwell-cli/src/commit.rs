@@ -14,7 +14,6 @@ use inkwell::commit::{
 use inkwell::commit_reach::read_commit;
 use inkwell::date::current_time;
 use inkwell::hash::ObjectId;
-use inkwell::hook::find_hook;
 use inkwell::ident::{Ident, IdentEnv, Role};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
 use inkwell::object::subject;
@@ -25,6 +24,7 @@ use inkwell::refs::resolve_ref;
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
 
+use crate::common::{refuse_hook, tree_of};
 use crate::{Abort, Outcome, editor};
 
 /// Record what is staged as a new commit.
@@ -151,30 +151,16 @@ fn check_supported(args: &Args, env: &SetupEnv, found: &Discovered) -> Result<()
     if !has_message && config.value("commit.template").is_some() {
         return Err("commit.template is not supported; use -m or -F".into());
     }
-    let worktree = found.worktree.as_deref().unwrap_or(&found.git_dir);
     let is_skipped = |verifies| args.no_hooks || args.no_verify && verifies;
     for (event, verifies) in HOOKS.into_iter().filter(|&(_, v)| !is_skipped(v)) {
-        let hook = find_hook(event, &found.common_dir, worktree, config, &env.config)?;
-        if let Some(hook) = hook {
-            let option = if verifies {
-                "--no-verify"
-            } else {
-                "--no-hooks"
-            };
-            return Err(format!(
-                "the {event} hook ({hook}) cannot be run: hooks are not supported; use {option} \
-                 to commit without it"
-            )
-            .into());
-        }
+        let option = if verifies {
+            "--no-verify"
+        } else {
+            "--no-hooks"
+        };
+        refuse_hook(event, option, env, found)?;
     }
     Ok(())
-}
-
-fn tree_of(repo: &Repository, oid: &ObjectId) -> Result<ObjectId, Box<dyn Error>> {
-    let commit = read_commit(repo, oid)?;
-    let commit = commit.ok_or_else(|| format!("could not parse HEAD commit {oid}"))?;
-    Ok(commit.tree)
 }
 
 /// What the index contains.

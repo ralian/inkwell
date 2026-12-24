@@ -2,7 +2,7 @@
 
 `inkwell::dir` walks the work tree and finds the files that are not in the
 index, leaving out those that `.gitignore` and the like name, from `dir.c`.
-`ink stage` will use it; no command does yet.
+`ink stage` uses it (`plan/stage.md`).
 
 ```rust
 let excludes = Excludes::from_config(&found.config, &env.config).await?;

@@ -8,7 +8,7 @@
 //!
 //! File I/O in [`tempfile`], [`lockfile`], [`csum_file`], [`config`], [`odb`], [`read_cache`],
 //! [`cache_tree`], [`refs`], [`repository`], [`setup`], [`commit`], [`commit_reach`], [`hook`],
-//! [`ident`], [`pathspec`], [`dir`] and [`object_name`] is blocking with the `sync` feature (the
+//! [`ident`], [`pathspec`], [`dir`], [`stage`] and [`object_name`] is blocking with the `sync` feature (the
 //! default) and async on tokio with `async` (and `default-features = false`). If both are on,
 //! `sync` wins.
 
@@ -48,6 +48,7 @@ pub mod read_cache;
 pub mod refs;
 pub mod repository;
 pub mod setup;
+pub mod stage;
 pub mod statinfo;
 pub mod string_list;
 pub mod tempfile;
