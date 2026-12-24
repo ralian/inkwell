@@ -63,10 +63,11 @@ about it, and file system errors are `OSError`.
   while both are locked, so `HEAD` cannot change in between. Shared code above
   the trait could not promise that.
 - **One call for a whole transaction.** No transaction is left open between
-  calls. The `prepare` command of `git update-ref --stdin` and the
-  `reference-transaction` hook need a second phase, which can be added later.
-  `FileRefStore` does not look for the hook. `ink commit` does, and refuses to
-  work if there is one.
+  calls. The `prepare` command of `git update-ref --stdin` needs a second
+  phase, which can be added later.
+- **The `reference-transaction` hook is optional.** `FileRefStore` runs it only
+  if it was given hooks (`with_hooks`), as `ink commit` does. A hook that refuses
+  gives `RefError::Hook`, and nothing changes. See `plan/hook.md`.
 - **Atomic only until the first rename.** Everything is locked and checked
   before anything changes. After that, files are renamed one by one, so a crash
   or an I/O error can leave some of the changes made, as in git.

@@ -14,12 +14,12 @@ use inkwell::config::Config;
 ///
 /// * `file`: the file.
 /// * `worktree`: the directory to run the editor in.
-/// * `index_file`: the index, which the editor sees as `GIT_INDEX_FILE`.
+/// * `env`: more environment variables.
 /// * `config`: the repository's configuration.
 pub fn edit(
     file: &Path,
     worktree: &Path,
-    index_file: &Path,
+    env: &[(OsString, OsString)],
     config: &Config,
 ) -> Result<(), Box<dyn Error>> {
     let terminal_is_dumb = var_os("TERM").is_none_or(|terminal| terminal == "dumb");
@@ -35,7 +35,7 @@ pub fn edit(
     }
     let mut command = shell(&editor);
     command.arg(file).current_dir(worktree);
-    command.env("GIT_INDEX_FILE", index_file);
+    command.envs(env.iter().map(|(name, value)| (name, value)));
     let status = wait(&mut command);
     if show_hint && !terminal_is_dumb {
         eprint!("\r\x1b[K");

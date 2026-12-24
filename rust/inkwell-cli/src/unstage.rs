@@ -12,7 +12,7 @@ use inkwell::refs::resolve_ref;
 use inkwell::setup::{Discovered, SetupEnv};
 use inkwell::stage::reset_to_tree;
 
-use crate::common::{parse_pathspec, refuse_hook, refuse_sparse_checkout, tree_of};
+use crate::common::{index_changed, open_hooks, parse_pathspec, refuse_sparse_checkout, tree_of};
 use crate::{Abort, Outcome};
 
 /// Take changes out of the index again, so that they are not committed.
@@ -39,9 +39,9 @@ pub fn run(args: &Args) -> Outcome {
     let found = Discovered::find(Path::new("."), &env)?;
     let repo = found.open()?;
     refuse_sparse_checkout(&found)?;
-    if !args.no_hooks {
-        refuse_hook("post-index-change", "--no-hooks", &env, &found)?;
-    }
+    let hooks = (!args.no_hooks)
+        .then(|| open_hooks(&found, &env, &["post-index-change"]))
+        .transpose()?;
 
     let pathspec = parse_pathspec(&args.pathspec, repo.worktree(), &found)?;
     let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
@@ -64,10 +64,9 @@ pub fn run(args: &Args) -> Outcome {
         ..RefreshOptions::default()
     };
     let issues = index.refresh(&repo, &options, |_| true);
-    let options = WriteOptions {
-        skip_if_unchanged: true,
-    };
-    index.write_locked(&repo, lock, &options)?;
+    // Like git, even if nothing changed.
+    index.write_locked(&repo, lock, &WriteOptions::default())?;
+    index_changed(hooks.as_ref(), true);
     let header =
         (!args.quiet && !issues.is_empty()).then(|| b"Unstaged changes after reset:".to_vec());
     let lines = issues.iter().map(|issue| issue.message(!args.quiet));

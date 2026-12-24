@@ -71,7 +71,7 @@ The index can only be used through names such as `:path`.
 | Component | Missing | Details |
 |---|---|---|
 | Python | the index; a `Repository` with stores written in Python | `plan/odb.md` |
-| `read-cache` | split indexes, expanding sparse indexes, resolve-undo, `core.ignoreCase`, fsmonitor, the untracked cache's contents, threads, `repo_index_has_changes`, `overlay_tree_on_index`, the `post-index-change` hook | `plan/read-cache.md` |
+| `read-cache` | split indexes, expanding sparse indexes, resolve-undo, `core.ignoreCase`, fsmonitor, the untracked cache's contents, threads, `repo_index_has_changes`, `overlay_tree_on_index` | `plan/read-cache.md` |
 | `cache-tree` | nodes inside sparse directories; a transaction and prefetch around an update | `plan/cache-tree.md` |
 | `lockfile`, `tempfile` | cleanup after a signal, shared permissions on directories, the holder check on Windows | `plan/lockfile.md` |
 | `csum-file` | the progress meter (out of scope); `core.fsync` is left to the caller | `plan/csum-file.md` |
@@ -80,7 +80,7 @@ The index can only be used through names such as `:path`.
 | `hash` | SHA-1 collision detection for object IDs | `plan/csum-file.md` |
 | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
 | `pathspec`, `dir` | pathspecs from a file, the untracked cache, `core.ignoreCase` | `plan/pathspec.md`, `plan/dir.md` |
-| `hook` | running hooks | `plan/commit.md` |
+| `hook` | running several at once | `plan/hook.md` |
 
 What to do next is decided by the workflows; see "What works today" in
 `plan/call_flow.md`. Of the gaps above, SHA1DC and signal cleanup are the ones

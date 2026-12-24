@@ -20,7 +20,7 @@ use inkwell::setup::{Discovered, SetupEnv};
 use inkwell::stage::{FileChange, changed_files};
 
 use crate::Outcome;
-use crate::common::{parse_pathspec, refuse_hook, refuse_sparse_checkout};
+use crate::common::{index_changed, open_hooks, parse_pathspec, refuse_sparse_checkout};
 
 /// Put changes into the index, for the next commit.
 ///
@@ -69,9 +69,9 @@ pub fn run(args: &Args) -> Outcome {
         return Ok(ExitCode::SUCCESS);
     }
     refuse_sparse_checkout(&found)?;
-    if !args.no_hooks && !args.dry_run {
-        refuse_hook("post-index-change", "--no-hooks", &env, &found)?;
-    }
+    let hooks = (!args.no_hooks && !args.dry_run)
+        .then(|| open_hooks(&found, &env, &["post-index-change"]))
+        .transpose()?;
 
     let lock = (!args.dry_run).then(|| hold_locked_index(&repo));
     let lock = lock.transpose()?;
@@ -124,7 +124,9 @@ pub fn run(args: &Args) -> Outcome {
         let options = WriteOptions {
             skip_if_unchanged: true,
         };
-        stager.index.write_locked(&repo, lock, &options)?;
+        if stager.index.write_locked(&repo, lock, &options)? {
+            index_changed(hooks.as_ref(), false);
+        }
     }
     Ok(if stager.failed {
         ExitCode::FAILURE

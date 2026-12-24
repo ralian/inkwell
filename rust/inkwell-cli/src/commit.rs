@@ -1,10 +1,11 @@
 //! `ink commit`, from `builtin/commit.c`.
 
 use std::error::Error;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::io::{IsTerminal, Read, Write, stdin, stdout};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 
 use inkwell::cache_tree::WriteTreeOptions;
 use inkwell::commit::{
@@ -14,6 +15,7 @@ use inkwell::commit::{
 use inkwell::commit_reach::read_commit;
 use inkwell::date::current_time;
 use inkwell::hash::ObjectId;
+use inkwell::hook::{HookInput, HookRun, Hooks};
 use inkwell::ident::{Ident, IdentEnv, Role};
 use inkwell::lockfile::{LockRepository, hold_locked_index};
 use inkwell::object::subject;
@@ -24,13 +26,13 @@ use inkwell::refs::resolve_ref;
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
 
-use crate::common::{refuse_hook, tree_of};
+use crate::common::{index_changed, open_hooks, run_hooks, tree_of};
 use crate::{Abort, Outcome, editor};
 
 /// Record what is staged as a new commit.
 ///
-/// Hooks and signing are not supported. If git would run a hook or sign the
-/// commit, this fails unless an option says to go without.
+/// Signing is not supported. If git would sign the commit, this fails unless an
+/// option says to go without.
 #[derive(clap::Args)]
 pub struct Args {
     /// The message. Each further one becomes a paragraph of its own. Without
@@ -64,22 +66,24 @@ pub struct Args {
     quiet: bool,
 }
 
-/// The hooks that `git commit` runs, and whether `--no-verify` skips them.
-const HOOKS: [(&str, bool); 6] = [
-    ("pre-commit", true),
-    ("commit-msg", true),
-    ("prepare-commit-msg", false),
-    ("post-commit", false),
-    ("post-index-change", false),
-    ("reference-transaction", false),
+/// The events at which `git commit` runs hooks.
+const EVENTS: [&str; 6] = [
+    "pre-commit",
+    "commit-msg",
+    "prepare-commit-msg",
+    "post-commit",
+    "post-index-change",
+    "reference-transaction",
 ];
+/// The events that `--no-verify` leaves out.
+const VERIFY: [&str; 2] = ["pre-commit", "commit-msg"];
 
 /// Make a commit.
 pub fn run(args: &Args) -> Outcome {
     let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
     let found = Discovered::find(Path::new("."), &env)?;
-    let repo = found.open()?;
-    check_supported(args, &env, &found)?;
+    let mut repo = found.open()?;
+    check_supported(args, &found)?;
 
     let config = &found.config;
     let ident_env = IdentEnv::from_vars(|name| std::env::var_os(name));
@@ -87,16 +91,25 @@ pub fn run(args: &Args) -> Outcome {
     let author = Ident::new(Role::Author, config, &ident_env, now)?;
     let committer = Ident::new(Role::Committer, config, &ident_env, now)?;
     let encoding = commit_encoding(config)?;
+    let mut hooks = CommitHooks::open(args, &found, &env)?;
 
     let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
     let head_tree = head.map(|oid| tree_of(&repo, &oid)).transpose()?;
-    let index = write_index(&repo)?;
+    let mut index = write_index(&repo, &hooks)?;
+    hooks.set_author(&author);
+    if let Some(hooks) = &hooks.hooks {
+        repo = repo.with_hooks(Arc::clone(hooks));
+    }
+    if hooks.run("pre-commit", &[])?.ran {
+        // It may have staged something.
+        index = Staged::read(&repo)?;
+    }
     let unchanged = head_tree.map_or(index.is_empty, |tree| tree == index.tree);
     if unchanged && !args.allow_empty {
         return Err(Abort("nothing to commit: no changes are staged".into()).into());
     }
 
-    let message = read_message(args, &found)?;
+    let message = read_message(args, &found, &hooks)?;
     let commit = NewCommit {
         tree: index.tree,
         parents: head.into_iter().collect(),
@@ -118,6 +131,8 @@ pub fn run(args: &Args) -> Outcome {
              Set i18n.commitEncoding to the encoding your project uses."
         );
     }
+    // The commit is made, whatever this says.
+    let _ = hooks.run("post-commit", &[]);
     if !args.quiet {
         let settings = NameSettings::from_config(repo.hash_algo(), config.entries())?;
         let id = Names::new(&repo, &settings).abbreviate(&committed.oid, None)?;
@@ -131,7 +146,7 @@ pub fn run(args: &Args) -> Outcome {
 }
 
 /// Fail if git would do something that is not ported.
-fn check_supported(args: &Args, env: &SetupEnv, found: &Discovered) -> Result<(), Box<dyn Error>> {
+fn check_supported(args: &Args, found: &Discovered) -> Result<(), Box<dyn Error>> {
     if let Some(file) = unfinished_operation(&found.git_dir)? {
         return Err(format!(
             "{file} exists: concluding a merge, cherry-pick, revert or squash is not \
@@ -151,16 +166,91 @@ fn check_supported(args: &Args, env: &SetupEnv, found: &Discovered) -> Result<()
     if !has_message && config.value("commit.template").is_some() {
         return Err("commit.template is not supported; use -m or -F".into());
     }
-    let is_skipped = |verifies| args.no_hooks || args.no_verify && verifies;
-    for (event, verifies) in HOOKS.into_iter().filter(|&(_, v)| !is_skipped(v)) {
-        let option = if verifies {
-            "--no-verify"
-        } else {
-            "--no-hooks"
-        };
-        refuse_hook(event, option, env, found)?;
-    }
     Ok(())
+}
+
+/// `run_commit_hook`: the hooks, and what all of them get.
+struct CommitHooks {
+    /// `None` with `--no-hooks`.
+    hooks: Option<Arc<Hooks>>,
+    no_verify: bool,
+    /// Also for the editor.
+    env: Vec<(OsString, OsString)>,
+    has_editor: bool,
+}
+
+impl CommitHooks {
+    fn open(args: &Args, found: &Discovered, env: &SetupEnv) -> Result<Self, Box<dyn Error>> {
+        let events = EVENTS.into_iter();
+        let events = events.filter(|event| !(args.no_verify && VERIFY.contains(event)));
+        let events: Vec<_> = events.collect();
+        let hooks = (!args.no_hooks).then(|| open_hooks(found, env, &events));
+        let hooks = hooks.transpose()?;
+        let index_file = &found.index_file;
+        let index_file = match &hooks {
+            Some(hooks) => hooks.relative(index_file),
+            None => index_file,
+        };
+        Ok(Self {
+            env: vec![("GIT_INDEX_FILE".into(), index_file.into())],
+            hooks: hooks.map(Arc::new),
+            no_verify: args.no_verify,
+            has_editor: args.message.is_empty() && args.file.is_none(),
+        })
+    }
+
+    /// `determine_author_info`: tell the hooks and the editor who the author
+    /// is. Git does this after it has written the index.
+    fn set_author(&mut self, author: &Ident) {
+        let line = author.line();
+        let date = line.rsplitn(3, |&byte| byte == b' ').take(2);
+        let date: Vec<_> = date.map(String::from_utf8_lossy).collect();
+        for (name, value) in [
+            ("GIT_AUTHOR_NAME", os_string(&author.name)),
+            ("GIT_AUTHOR_EMAIL", os_string(&author.email)),
+            (
+                "GIT_AUTHOR_DATE",
+                format!("@{} {}", date[1], date[0]).into(),
+            ),
+        ] {
+            if let Some(hooks) = &mut self.hooks {
+                Arc::make_mut(hooks).set_env(name, value.clone());
+            }
+            self.env.push((name.into(), value));
+        }
+    }
+
+    /// Run the hooks of an event. Fails if one of them does.
+    fn run(&self, event: &str, args: &[&OsStr]) -> Result<HookRun, Abort> {
+        if self.no_verify && VERIFY.contains(&event) {
+            return Ok(HookRun::default());
+        }
+        let mut input = HookInput::new(args);
+        input.env.clone_from(&self.env);
+        if !self.has_editor {
+            // No editor will open.
+            input.env.push(("GIT_EDITOR".into(), ":".into()));
+        }
+        let run = run_hooks(self.hooks.as_deref(), event, input);
+        if run.failed {
+            return Err(Abort(String::new()));
+        }
+        Ok(run)
+    }
+
+    /// Run a hook that can change the message.
+    ///
+    /// * `file`: `COMMIT_EDITMSG`.
+    /// * `source`: where the message comes from.
+    fn run_on_message(&self, event: &str, file: &Path, source: Option<&str>) -> Result<(), Abort> {
+        let file = match &self.hooks {
+            Some(hooks) => hooks.relative(file),
+            None => file,
+        };
+        let args = [file.as_os_str()].into_iter();
+        let args: Vec<_> = args.chain(source.map(OsStr::new)).collect();
+        self.run(event, &args).map(drop)
+    }
 }
 
 /// What the index contains.
@@ -170,8 +260,28 @@ struct Staged {
     is_empty: bool,
 }
 
+impl Staged {
+    fn new(repo: &Repository, tree: ObjectId) -> Self {
+        let empty = hash_object(repo.hash_algo(), ObjectType::Tree, b"");
+        Self {
+            tree,
+            is_empty: tree == empty,
+        }
+    }
+
+    /// The index as it is now.
+    fn read(repo: &Repository) -> Result<Self, Box<dyn Error>> {
+        let options = ReadOptions::default();
+        let mut index = IndexState::read(repo.hash_algo(), repo.index_file(), &options)?;
+        let tree = index.write_tree(repo, &WriteTreeOptions::default(), None);
+        // As in git, this is not a fatal error.
+        let tree = tree.map_err(|error| Abort(format!("error: Error building trees: {error}")))?;
+        Ok(Self::new(repo, tree))
+    }
+}
+
 /// `prepare_index`: refresh the index and write it as a tree.
-fn write_index(repo: &Repository) -> Result<Staged, Box<dyn Error>> {
+fn write_index(repo: &Repository, hooks: &CommitHooks) -> Result<Staged, Box<dyn Error>> {
     let lock = hold_locked_index(repo)?;
     let mut index = IndexState::read(repo.hash_algo(), repo.index_file(), &ReadOptions::default())?;
     let options = RefreshOptions {
@@ -194,15 +304,18 @@ fn write_index(repo: &Repository) -> Result<Staged, Box<dyn Error>> {
     let options = WriteOptions {
         skip_if_unchanged: true,
     };
-    index.write_locked(repo, lock, &options)?;
-    Ok(Staged {
-        tree,
-        is_empty: tree == hash_object(repo.hash_algo(), ObjectType::Tree, b""),
-    })
+    if index.write_locked(repo, lock, &options)? {
+        index_changed(hooks.hooks.as_deref(), false);
+    }
+    Ok(Staged::new(repo, tree))
 }
 
 /// The message, cleaned up.
-fn read_message(args: &Args, found: &Discovered) -> Result<Vec<u8>, Box<dyn Error>> {
+fn read_message(
+    args: &Args,
+    found: &Discovered,
+    hooks: &CommitHooks,
+) -> Result<Vec<u8>, Box<dyn Error>> {
     let config = &found.config;
     let given = given_message(args)?;
     let edits = given.is_none();
@@ -230,22 +343,29 @@ fn read_message(args: &Args, found: &Discovered) -> Result<Vec<u8>, Box<dyn Erro
     let file = found.git_dir.join("COMMIT_EDITMSG");
     let failed = |error| format!("could not use '{}': {error}", file.display());
     std::fs::write(&file, &text).map_err(failed)?;
+    hooks.run_on_message("prepare-commit-msg", &file, (!edits).then_some("message"))?;
     if edits {
         let worktree = found.worktree.as_deref().unwrap_or(&found.git_dir);
-        editor::edit(&file, worktree, &found.index_file, config).map_err(|error| {
+        editor::edit(&file, worktree, &hooks.env, config).map_err(|error| {
             let advice = "Please supply the message using either -m or -F option.";
-            Abort(format!(
-                "error: {error}
-{advice}"
-            ))
+            Abort(format!("error: {error}\n{advice}"))
         })?;
-        text = std::fs::read(&file).map_err(failed)?;
     }
+    hooks.run_on_message("commit-msg", &file, None)?;
+    let text = std::fs::read(&file).map_err(failed)?;
     let message = cleanup.apply(&text, comment);
     if cleanup.is_empty(&message) && !args.allow_empty_message {
         return Err(Abort("Aborting commit due to empty commit message.".into()).into());
     }
     Ok(message)
+}
+
+/// Bytes for an environment variable.
+fn os_string(bytes: &[u8]) -> OsString {
+    #[cfg(unix)]
+    return std::os::unix::ffi::OsStringExt::from_vec(bytes.to_vec());
+    #[cfg(not(unix))]
+    String::from_utf8_lossy(bytes).into_owned().into()
 }
 
 /// The message of `-m` or `-F`.

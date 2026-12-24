@@ -16,7 +16,8 @@ use clap::{Parser, Subcommand};
 type Outcome = Result<ExitCode, Box<dyn Error>>;
 
 /// Why a command stopped without anything being wrong with the repository.
-/// Git then exits with status 1.
+/// Git then exits with status 1. It is empty if a hook stopped it, which should
+/// have said why.
 #[derive(Debug)]
 struct Abort(String);
 
@@ -57,7 +58,10 @@ fn main() -> ExitCode {
     };
     outcome.unwrap_or_else(|error| {
         if error.is::<Abort>() {
-            eprintln!("{error}");
+            let reason = error.to_string();
+            if !reason.is_empty() {
+                eprintln!("{reason}");
+            }
             return ExitCode::FAILURE;
         }
         eprintln!("fatal: {error}");

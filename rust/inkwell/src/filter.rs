@@ -127,12 +127,12 @@ impl FilterRunner {
 }
 
 #[cfg(feature = "sync")]
-fn run_blocking<T>(work: impl FnOnce() -> T) -> io::Result<T> {
+pub(crate) fn run_blocking<T>(work: impl FnOnce() -> T) -> io::Result<T> {
     Ok(work())
 }
 
 #[cfg(not(feature = "sync"))]
-async fn run_blocking<T: Send + 'static>(
+pub(crate) async fn run_blocking<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> io::Result<T> {
     tokio::task::spawn_blocking(work)

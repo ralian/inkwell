@@ -42,9 +42,9 @@ the part of each command between them:
 
 | Command | Works now | Missing |
 |---|---|---|
-| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, running hooks, `-p` |
-| `git reset -- <pathspec>` | everything for plain files, back to `HEAD` (Rust) | other trees than `HEAD` in `ink unstage`, sparse checkouts, running hooks, `-p`, `-N` |
-| `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, running hooks, signing, concluding merges, statistics in the summary |
+| `git add` | everything for plain files, by pathspec, with `.gitignore`, attributes, line endings and filters (Rust) | `ident` and encodings, submodules that are checked out, sparse checkouts, `core.ignoreCase`, `-p` |
+| `git reset -- <pathspec>` | everything for plain files, back to `HEAD` (Rust) | other trees than `HEAD` in `ink unstage`, sparse checkouts, `-p`, `-N` |
+| `git commit` | everything for a plain commit, with `-m`, `-F` or an editor (Rust) | paths, `-a`, `--amend`, signing, concluding merges, statistics in the summary |
 | `git switch` | reading, refreshing and writing the index, reading the objects, finding the branch by any name | walking several trees at once (`tree-walk`), `unpack-trees`, writing files (`entry`) and converting them |
 | `git clone` | nothing on its own; the object, delta and index pieces are ready | creating a repository (`setup`), writing `config`, transport, `fetch-pack`, `index-pack`, checkout |
 | `git cat-file` | type and contents of an object by any name, loose or packed | printing trees, sizes without reading, replaced objects |
@@ -53,7 +53,7 @@ the part of each command between them:
 | `git ls-tree` | the tree's raw contents by any name; its entries, and pathspecs to match them with (Rust) | recursion (only `reset_to_tree` has it, privately), printing |
 | `git mktag` | storing the tag | checking it: any bytes are accepted (`fsck`) |
 | `git show-ref` | listing refs by prefix, following symbolic refs, checking that objects exist, peeling tags, short IDs | matching patterns, printing |
-| `git update-ref` | updates to objects by any name, deletions, old values, reflogs, checking the new object; the name for the reflog (Rust) | `prepare`, hooks |
+| `git update-ref` | updates to objects by any name, deletions, old values, reflogs, checking the new object; the name for the reflog, the `reference-transaction` hook (Rust) | `prepare` |
 
 Rows marked (Rust) have no Python binding yet. The rest also work in Python
 through `inkwell.odb`, `inkwell.refs` and `inkwell.repository`.
@@ -83,8 +83,6 @@ What unblocks the most, in order:
 - **`tree-walk` and `unpack-trees`**: parsing trees is done (`object`). Walking
   several at once remains. With `entry` and the other direction of `convert`,
   which write files, it gives `switch`, and the checkout at the end of `clone`.
-- **Running hooks** (`hook`): finding them is done. `ink` refuses to work in a
-  repository with hooks unless it is told to go without them.
 - **`diff` and `pretty`**: `xdiff` is done. They give the statistics of
   `git commit`, and most of what other commands print. `ls-tree` and `cat-file`
   need less: `quote` and a printer for tree entries.
@@ -182,7 +180,7 @@ cmd_add                                         [bin] builtin/add.c
       ├─ write_index_ext_header + cache_tree_write, write_untracked_extension, …  ported
       ├─ finalize_hashfile                      csum-file.c                  ported (hash crates)
       ├─ commit_locked_index → commit_lock_file lockfile.c                   ported (rename index.lock → index)
-      └─ run_hooks_l("post-index-change")       hook.c → run-command.c       refused (before anything changes)
+      └─ run_hooks_l("post-index-change")       hook.c → run-command.c       ported (`Hooks::run`, by `ink`)
 ```
 
 `refresh_index` is only reached with `--refresh`. The library has it, but
@@ -257,17 +255,17 @@ cmd_commit                                      [bin] builtin/commit.c
 │  │  ├─ verify_cache  (no unmerged entries)                                 ported
 │  │  └─ update_one  (recursive, per directory)                              ported
 │  │     └─ odb_write_object_ext(OBJ_TREE)      odb.c                        ported (as in git add)
-│  └─ write_locked_index                        read-cache.c                 ported (refuses the post-index-change hook)
+│  └─ write_locked_index                        read-cache.c                 ported (and `ink` runs post-index-change)
 ├─ prepare_to_commit                            [bin]                        partly (messages of `-m`, `-F` and the editor)
 │  ├─ determine_author_info → fmt_ident         ident.c, date.c              ported
-│  ├─ run_commit_hook("pre-commit")             hook.c → run-command.c       refused
+│  ├─ run_commit_hook("pre-commit")             hook.c → run-command.c       ported
 │  ├─ strbuf_stripspace                         strbuf.c                     ported
 │  ├─ git_committer_info                        ident.c                      ported
 │  ├─ run_status  (shown in the editor)         wt-status.c
 │  ├─ index_differs_from  (is it empty?)        diff-lib.c                   not needed (the IDs of the two trees are compared)
-│  ├─ run_commit_hook("prepare-commit-msg")                                  refused
+│  ├─ run_commit_hook("prepare-commit-msg")                                  ported
 │  ├─ launch_editor  (no -m)                    editor.c → run-command.c     ported (`ink`, `std::process`)
-│  └─ run_commit_hook("commit-msg")                                          refused
+│  └─ run_commit_hook("commit-msg")                                          ported
 ├─ commit_list_insert(current_head)             commit.c                     not needed (parents are a `Vec`)
 ├─ cleanup_message, message_is_empty            sequencer.c → strbuf.c       ported (`commit::Cleanup`)
 ├─ append_merge_tag_headers                     commit.c                     not needed (merges are refused)
@@ -280,7 +278,7 @@ cmd_commit                                      [bin] builtin/commit.c
 │  ├─ ref_transaction_begin                     refs.c                       ported
 │  ├─ ref_transaction_update("HEAD", new, old)                               ported
 │  └─ ref_transaction_commit                    refs.c                       ported
-│     ├─ run_transaction_hook("reference-transaction") refs.c → hook.c       refused (by `ink`; the library does not look)
+│     ├─ run_transaction_hook("reference-transaction") refs.c → hook.c       ported (`Repository::with_hooks`)
 │     ├─ files_transaction_prepare              refs/files-backend.c         ported
 │     │  ├─ split_head_update / split_symref_update  (HEAD → refs/heads/<branch>)  ported
 │     │  └─ lock_ref_for_update → lock_raw_ref  lockfile.c                   ported
@@ -293,15 +291,16 @@ cmd_commit                                      [bin] builtin/commit.c
 ├─ commit_index_files                           [bin]                        not needed (prepare_index has written the index)
 ├─ repo_rerere                                  rerere.c
 ├─ run_auto_maintenance                         run-command.c                (spawns git maintenance)
-├─ run_commit_hook("post-commit")               hook.c                       refused
+├─ run_commit_hook("post-commit")               hook.c                       ported
 └─ print_commit_summary                         sequencer.c → log-tree.c, diff.c  partly (no statistics)
 ```
 
 `rerere` records nothing and maintenance does not start, without an error,
 since neither changes the commit.
 
-`ink` looks for hooks and for `commit.gpgSign` before it changes anything, so a
-refused commit leaves the index as it was. The index is unlocked before the
+`ink` looks for `commit.gpgSign` and for hooks that are badly configured before
+it changes anything, so a refused commit leaves the index as it was. A commit
+that a hook stops has refreshed the index already, as in git. The index is unlocked before the
 editor opens, as in git.
 
 **Components:** everything `git add` reads with, plus `object-name`,
@@ -356,7 +355,7 @@ cmd_switch → checkout_main                      [bin] builtin/checkout.c
    │  │                                         (HEAD.lock, logs/HEAD)
    │  └─ remove_branch_state                    branch.c → path.c
    ├─ report_tracking                           remote.c                     partly (finding the upstream branch)
-   └─ run_hooks("post-checkout")                hook.c                       partly (finding it)
+   └─ run_hooks("post-checkout")                hook.c                       partly (`Hooks::run`; nothing calls it)
 ```
 
 If the two-way merge fails because of local edits and `--merge` was given,
@@ -435,7 +434,7 @@ cmd_clone                                       [bin] builtin/clone.c
    ├─ unpack_trees(1, tree, oneway_merge)       unpack-trees.c               (as in git switch)
    │  └─ check_updates → checkout_entry         entry.c, parallel-checkout.c (every file is new)
    ├─ write_locked_index                        read-cache.c                 ported
-   └─ run_hooks("post-checkout")                hook.c                       partly (finding it)
+   └─ run_hooks("post-checkout")                hook.c                       partly (`Hooks::run`; nothing calls it)
 ```
 
 A local clone (`git clone /path`) skips the transport: `clone_local`
@@ -756,9 +755,9 @@ the `cat-file` read path, `ident`, `date`.
   stdin or argv and writes stdout or one file, so its output can be
   compared byte for byte with C git, like the existing `tests/*.rs` probes.
 - **`run-command` need not be ported.** Filters (`inkwell::filter`) and the
-  editor (`ink`) start programs with `std::process::Command`, and hooks can do
-  the same. What git adds to that is small: `sh -c`, the variables that a child
-  should not get, and ignoring signals while an editor runs.
+  editor (`ink`) start programs with `std::process::Command`, and so do hooks
+  (`inkwell::hook`). What git adds to that is small: `sh -c`, the variables that
+  a child should not get, and ignoring signals while an editor runs.
 - **Much of `git add` and `git reset` is a detour in C.** They go through
   `struct rev_info`, the diff queue and callbacks to visit changed files.
   `stage::changed_files` and `stage::reset_to_tree` compare directly, so neither
@@ -780,7 +779,8 @@ These hold across the port. Differences in one component are on its page.
 | `struct child_process`, `run_command` | `std::process::Command` | the standard library has it |
 | Settings in globals, filled by callbacks | a `Config` value, and types with `from_config` | `plan/config.md` |
 | Changing to the top of the work tree | absolute paths, and the prefix as a value | the current directory belongs to the whole process; `plan/setup.md` |
-| Hooks, signing and other steps of a command that are not ported | `ink` fails before it changes anything, unless an option says to go without | skipping a hook silently could let through what it is there to stop |
+| Signing and other steps of a command that are not ported | `ink` fails before it changes anything, unless an option says to go without | the result would silently differ from git's |
+| Hooks run wherever refs or the index change | `ink` runs them; the library only if it is given `Hooks` | a library must not start programs unasked (`plan/hook.md`) |
 | An object that is not found while a pack is unreadable is missing | an error | `plan/odb.md` |
 
 Decided, for these and later components:

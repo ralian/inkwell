@@ -421,19 +421,22 @@ impl IndexState {
     ///   [`hold_locked_index`]. It is released in every case.
     /// * `options`: whether to skip the write if nothing changed.
     ///
-    /// Git runs the `post-index-change` hook after this; that is left to
-    /// the caller.
+    /// Returns whether the index was written. Git then runs the
+    /// `post-index-change` hook; that is left to the caller, with
+    /// [`Hooks::run`](crate::hook::Hooks::run).
     pub async fn write_locked(
         &mut self,
         repo: &impl IndexRepository,
         mut lock: LockFile,
         options: &WriteOptions,
-    ) -> io::Result<()> {
+    ) -> io::Result<bool> {
         if options.skip_if_unchanged && self.changes == 0 {
-            return lock.rollback().await;
+            lock.rollback().await?;
+            return Ok(false);
         }
         self.write_to_lock(repo, &mut lock).await?;
-        lock.commit().await
+        lock.commit().await?;
+        Ok(true)
     }
 
     /// `write_locked_index` without `COMMIT_LOCK`: write the index to the
@@ -591,7 +594,8 @@ impl IndexState {
         let useful = self.needs_write(repo.index_config());
         if useful && self.is_current(lock.locked_path()).await {
             self.write_locked(repo, lock, &WriteOptions::default())
-                .await
+                .await?;
+            Ok(())
         } else {
             lock.rollback().await
         }

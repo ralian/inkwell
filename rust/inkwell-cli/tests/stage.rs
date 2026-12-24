@@ -425,15 +425,6 @@ fn what_is_not_ported_is_refused() {
             assert_eq!(repo.git(&["ls-files"]), "");
         }
     };
-    repo.write(".git/hooks/post-index-change", "#!/bin/sh\n");
-    let hook = repo.path(".git/hooks/post-index-change");
-    std::fs::set_permissions(hook, PermissionsExt::from_mode(0o755)).unwrap();
-    refused("--no-hooks");
-    let stage = ["stage", "--no-hooks", "file"];
-    assert!(repo.run(INK, &stage, b"").status.success());
-    let unstage = ["unstage", "--no-hooks"];
-    assert!(repo.run(INK, &unstage, b"").status.success());
-    std::fs::remove_file(repo.path(".git/hooks/post-index-change")).unwrap();
     repo.git(&["config", "core.sparseCheckout", "true"]);
     refused("core.sparseCheckout");
     repo.git(&["config", "--unset", "core.sparseCheckout"]);

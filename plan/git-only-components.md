@@ -88,7 +88,7 @@ rerere.
 ## Signing, hooks, and tracing
 
 - `gpg-interface` (libgit2 can extract `gpgsig` fields)
-- `hook` (finding hooks is ported, see `plan/commit.md`)
+- `hook` (ported, see `plan/hook.md`)
 - Trace2: `trace2`, `trace2/tr2_cfg`, `trace2/tr2_cmd_name`,
   `trace2/tr2_ctr`, `trace2/tr2_dst`, `trace2/tr2_sid`,
   `trace2/tr2_sysenv`, `trace2/tr2_tbuf`, `trace2/tr2_tgt_event`,

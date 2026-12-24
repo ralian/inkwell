@@ -330,7 +330,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
         "Git",
         ("refs", "refs/files-backend", "refs/packed-backend"),
         "`refs`",
-        "linked work trees, packing refs, renaming, hooks",
+        "linked work trees, packing refs, renaming",
         "refs.md",
     ),
     (
@@ -342,7 +342,7 @@ PORTED: list[tuple[str, tuple[str, ...], str, str, str]] = [
     ),
     ("Git", ("date",), "`date`", "most formats", "object-name.md"),
     ("Git", ("ident",), "`ident`", "asking DNS for the domain", "commit.md"),
-    ("Git", ("hook",), "`hook`", "running hooks", "commit.md"),
+    ("Git", ("hook",), "`hook`", "running several at once", "hook.md"),
     (
         "Git",
         ("pathspec",),

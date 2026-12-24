@@ -28,14 +28,16 @@ follows `add.ignoreErrors`. `ink unstage` has `-q`.
 
 Both commands have the same steps:
 
-1. Find the repository (`Discovered`), and check for sparse checkouts and hooks.
+1. Find the repository (`Discovered`), and check for sparse checkouts.
 2. Lock and read the index, and parse the pathspecs.
 3. Change the index in memory. `ink stage` first takes the changed files, then
    the new ones. `ink unstage` takes the entries of the tree of `HEAD`, then
    refreshes the index, since the new entries have no stat data.
 4. Write the index if it changed. If anything fails before, the lock is dropped
    and the index stays as it was. Blobs that were stored already stay too, as in
-   git.
+   git. `ink unstage` always writes the index, as git does.
+5. Run the `post-index-change` hook if the index was written, unless
+   `--no-hooks` is given, which git does not have (`plan/hook.md`).
 
 Git finds changes by filling its diff queue: `add_files_to_cache` through
 `run_diff_files`, and `git reset` through `do_diff_cache`, which needs
@@ -49,8 +51,6 @@ that was written at the same time as the index. `add_file` then reports
 
 ## What is refused
 
-- **The `post-index-change` hook**, unless `--no-hooks` is given, which git does
-  not have. `ink stage -n` does not write the index, so it does not need it.
 - **Sparse checkouts** (`core.sparseCheckout`), since their patterns are not
   ported, and a sparse index.
 - **`core.ignoreCase`**, in `ink stage`.

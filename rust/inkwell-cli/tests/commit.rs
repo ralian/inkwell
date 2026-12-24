@@ -185,29 +185,6 @@ fn what_is_not_ported_is_refused() {
         );
     };
 
-    for (hook, option) in [("pre-commit", "--no-verify"), ("post-commit", "--no-hooks")] {
-        let file = format!(".git/hooks/{hook}");
-        repo.write(&file, "#!/bin/sh\n");
-        let mode = std::os::unix::fs::PermissionsExt::from_mode(0o755);
-        std::fs::set_permissions(repo.path(&file), mode).unwrap();
-        refused(&["-m", "x"], option);
-        if hook == "post-commit" {
-            refused(&["-m", "x", "-n"], option);
-        }
-        std::fs::rename(repo.path(&file), repo.path(".git/hook")).unwrap();
-        repo.git(&["config", "core.hooksPath", ".git/other"]);
-        repo.write(&format!(".git/other/{hook}"), "");
-        std::fs::rename(
-            repo.path(".git/hook"),
-            repo.path(&format!(".git/other/{hook}")),
-        )
-        .unwrap();
-        refused(&["-m", "x"], option);
-        std::fs::remove_dir_all(repo.path(".git/other")).unwrap();
-        repo.git(&["config", "--unset", "core.hooksPath"]);
-    }
-    repo.git(&["config", "hook.lint.event", "pre-commit"]);
-    refused(&["-m", "x"], "hook.lint.event");
     repo.git(&["config", "commit.gpgSign", "true"]);
     refused(&["-m", "x", "-n"], "--no-gpg-sign");
     repo.git(&["config", "commit.template", "file"]);

@@ -179,11 +179,11 @@ Collection types are aliases of standard-library containers in `rust/inkwell` (`
 | Git | `cache-tree` | `cache_tree` | sparse directories | `plan/cache-tree.md` |
 | Git | `odb`, `odb/source`, `odb/source-files`, `odb/source-loose` | `odb` | replaced objects, promisor remotes, streaming, listing objects | `plan/odb.md` |
 | Git | `odb/source-packed`, `packfile` | `odb` | multi-pack index, delta base cache, reading without an `.idx` | `plan/odb.md` |
-| Git | `refs`, `refs/files-backend`, `refs/packed-backend` | `refs` | linked work trees, packing refs, renaming, hooks | `plan/refs.md` |
+| Git | `refs`, `refs/files-backend`, `refs/packed-backend` | `refs` | linked work trees, packing refs, renaming | `plan/refs.md` |
 | Git | `object-name` | `object_name` | replaced objects, re-encoding messages | `plan/object-name.md` |
 | Git | `date` | `date` | most formats | `plan/object-name.md` |
 | Git | `ident` | `ident` | asking DNS for the domain | `plan/commit.md` |
-| Git | `hook` | `hook` | running hooks | `plan/commit.md` |
+| Git | `hook` | `hook` | running several at once | `plan/hook.md` |
 | Git | `pathspec` | `pathspec` | pathspecs from a file, a depth limit, sparse index | `plan/pathspec.md` |
 | Git | `attr`, `convert` | `attr`, `convert` | `ident`, encodings, writing files | `plan/convert.md` |
 | Git | `pkt-line`, `sub-process` | `pkt_line`, `filter` | everything that filters do not need | `plan/convert.md` |

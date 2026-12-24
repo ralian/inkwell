@@ -14,6 +14,7 @@ use super::{
 };
 use crate::ctype::is_space;
 use crate::hash::{HashAlgo, ObjectId};
+use crate::hook::Hooks;
 use crate::lockfile::{LOCK_SUFFIX, Retry};
 use crate::read_cache::worktree_path;
 use crate::tempfile::{SharedRepository, fs};
@@ -83,12 +84,14 @@ impl Default for FileRefOptions {
 ///   [`Repository`](crate::repository::Repository) checks this.
 /// - **Nothing is synced to disk**, as in git by default. After a power
 ///   failure, a ref that was just written can be empty.
-/// - **Hooks are not run**, neither `reference-transaction` nor others.
+/// - **The `reference-transaction` hook is only run after
+///   [`FileRefStore::with_hooks`].**
 /// - Repositories with `reftable`, and linked work trees, are refused.
 pub struct FileRefStore {
     git_dir: PathBuf,
     algo: HashAlgo,
     options: FileRefOptions,
+    hooks: Option<Arc<Hooks>>,
     packed: Mutex<Arc<Packed>>,
 }
 
@@ -130,8 +133,20 @@ impl FileRefStore {
             git_dir,
             algo,
             options,
+            hooks: None,
             packed: Mutex::default(),
         })
+    }
+
+    /// The same refs, running the `reference-transaction` hook when they are
+    /// updated. It can refuse updates.
+    ///
+    /// * `hooks`: the hooks of the repository.
+    pub fn with_hooks(self, hooks: Arc<Hooks>) -> Self {
+        Self {
+            hooks: Some(hooks),
+            ..self
+        }
     }
 
     /// The git directory, absolute and without symbolic links.

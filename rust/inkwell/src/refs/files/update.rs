@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use super::{FileRefStore, LogRefs, RACE_ATTEMPTS, Raw, is_absent};
 use crate::hash::{HashAlgo, ObjectId};
+use crate::hook::{HookInput, HookRun};
 use crate::lockfile::{LockFile, LockOptions};
 use crate::refs::name::parents;
 use crate::refs::packed::Packed;
@@ -25,12 +26,45 @@ const HEAD: &[u8] = b"HEAD";
 #[maybe_async::maybe_async]
 pub async fn run(store: &FileRefStore, updates: &[RefUpdate]) -> Result<(), RefError> {
     let mut transaction = Transaction::new(store, updates)?;
-    let mut result = transaction.prepare().await;
+    // `ref_transaction_prepare`
+    let mut result = transaction.ask_hook("preparing").await;
+    if result.is_ok() {
+        result = transaction.prepare().await;
+        if result.is_ok() {
+            result = transaction.ask_hook("prepared").await;
+        }
+    }
+    let is_refused = matches!(result, Err(RefError::Hook { .. }));
     if result.is_ok() {
         result = transaction.finish().await;
     }
+    let lines = transaction.hook_input();
     transaction.release().await;
+    // Nobody asks whether these fail.
+    if is_refused {
+        run_hook(store, "aborted", lines).await;
+    } else if result.is_ok() {
+        run_hook(store, "committed", lines).await;
+    }
     result
+}
+
+/// `run_transaction_hook`.
+///
+/// * `phase`: what is going on.
+/// * `lines`: the updates.
+#[maybe_async::maybe_async]
+async fn run_hook(store: &FileRefStore, phase: &str, lines: Vec<u8>) -> HookRun {
+    match &store.hooks {
+        Some(hooks) if !lines.is_empty() => {
+            let input = HookInput {
+                stdin: lines,
+                ..HookInput::new([phase])
+            };
+            hooks.run("reference-transaction", input).await
+        }
+        _ => HookRun::default(),
+    }
 }
 
 /// `struct ref_update` with its `struct ref_lock`.
@@ -127,6 +161,49 @@ impl<'a> Transaction<'a> {
             packed_lock: None,
             new_packed: None,
         })
+    }
+
+    /// Let the hook refuse the updates.
+    #[maybe_async::maybe_async]
+    async fn ask_hook(&self, phase: &'static str) -> Result<(), RefError> {
+        let run = run_hook(self.store, phase, self.hook_input()).await;
+        if run.failed {
+            let problems = run.problems;
+            return Err(RefError::Hook { phase, problems });
+        }
+        Ok(())
+    }
+
+    /// `transaction_hook_feed_stdin`: a line for each ref that is changed: the
+    /// expected and the new value, and the name.
+    fn hook_input(&self) -> Vec<u8> {
+        let null = self.store.algo.null_oid();
+        let text = |value: Option<&RefValue>| match value {
+            Some(RefValue::Id(oid)) => oid.to_string().into_bytes(),
+            Some(RefValue::Symbolic(target)) => [b"ref:", &target[..]].concat(),
+            None => null.to_string().into_bytes(),
+        };
+        let changed = self.pending.iter().filter(|pending| !pending.log_only);
+        let lines = changed.flat_map(|pending| {
+            let old = match &pending.update.expected {
+                Expected::Value(value) => Some(value),
+                Expected::Any | Expected::Missing => None,
+            };
+            let new = match &pending.update.change {
+                Change::Set(value) => Some(value),
+                Change::Verify | Change::Delete => None,
+            };
+            [
+                &text(old)[..],
+                b" ",
+                &text(new),
+                b" ",
+                pending.name(),
+                b"\n",
+            ]
+            .concat()
+        });
+        lines.collect()
     }
 
     /// `files_transaction_prepare`.

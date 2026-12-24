@@ -299,6 +299,14 @@ pub enum RefError {
         /// Why it could not be read.
         error: io::Error,
     },
+    /// The `reference-transaction` hook refused the updates.
+    Hook {
+        /// What was going on: `preparing`, or `prepared` when everything was
+        /// locked and checked.
+        phase: &'static str,
+        /// Why hooks could not be started, if that is the reason.
+        problems: Vec<String>,
+    },
     /// Reading or writing a file failed.
     Io {
         /// The file.
@@ -362,6 +370,11 @@ impl fmt::Display for RefError {
             }
             Self::Object { name, oid, error } => {
                 write!(f, "cannot set ref {} to {oid}: {error}", quoted(name))
+            }
+            Self::Hook { phase, problems } => {
+                let reason = "update aborted by the reference-transaction hook";
+                write!(f, "in '{phase}' phase, {reason}")?;
+                problems.iter().try_for_each(|line| write!(f, "\n{line}"))
             }
             Self::Io { path, error } => write!(f, "{}: {error}", path.display()),
         }

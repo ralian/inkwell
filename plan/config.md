@@ -36,7 +36,7 @@ Other components take their settings from it:
 | `core.autocrlf`, `core.eol`, `core.safecrlf`, `filter.*`, attributes files | `convert::Conversion` (`plan/convert.md`) |
 | `core.excludesFile` | `dir::Excludes` (`plan/dir.md`) |
 | `user.*`, `author.*`, `committer.*` | `ident::Ident::new` (`plan/commit.md`) |
-| `core.hooksPath`, `hook.*` | `hook::find_hook` |
+| `core.hooksPath`, `hook.*` | `hook::Hooks` (`plan/hook.md`) |
 | `branch.*`, `remote.*`, `url.*`, `core.abbrev` and the like | `object_name::NameSettings` |
 | `extensions.*`, `core.bare`, `core.worktree` | `setup::RepositoryFormat` (`plan/setup.md`) |
 

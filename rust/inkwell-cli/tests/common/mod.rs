@@ -93,6 +93,16 @@ impl Repo {
         self.git(&["config", "core.editor", &editor]);
     }
 
+    /// Write an executable file. No other test can have it open when it is
+    /// run, as it could if this process wrote it.
+    pub fn write_script(&self, name: &str, script: &str) {
+        let path = self.path(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let write = "cat >\"$1\" && chmod +x \"$1\"";
+        let args = ["-c", write, "sh", path.to_str().unwrap()];
+        assert!(self.run("sh", &args, script.as_bytes()).status.success());
+    }
+
     /// Everything that a commit changes.
     pub fn state(&self) -> [String; 4] {
         [

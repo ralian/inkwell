@@ -5,35 +5,47 @@ use std::ffi::OsString;
 
 use inkwell::commit_reach::read_commit;
 use inkwell::hash::ObjectId;
-use inkwell::hook::find_hook;
+use inkwell::hook::{HookInput, HookRun, Hooks};
 use inkwell::pathspec::{GlobalMagic, Pathspec};
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
 
-/// Fail if git would run a hook.
+/// The hooks of a repository, with a hint about files that are not executable.
 ///
-/// * `option`: the option that leaves the hook out.
-pub fn refuse_hook(
-    event: &str,
-    option: &str,
-    env: &SetupEnv,
+/// * `events`: the events at which the command runs hooks.
+pub fn open_hooks(
     found: &Discovered,
-) -> Result<(), Box<dyn Error>> {
-    let worktree = found.worktree.as_deref().unwrap_or(&found.git_dir);
-    let hook = find_hook(
-        event,
-        &found.common_dir,
-        worktree,
-        &found.config,
-        &env.config,
-    )?;
-    hook.map_or(Ok(()), |hook| {
-        Err(format!(
-            "the {event} hook ({hook}) cannot be run: hooks are not supported; use {option} to \
-             go without it"
-        )
-        .into())
-    })
+    env: &SetupEnv,
+    events: &[&str],
+) -> Result<Hooks, Box<dyn Error>> {
+    let hooks = Hooks::from_config(found, &env.config)?;
+    if found.config.bool("advice.ignoredhook")?.unwrap_or(true) {
+        for file in events.iter().filter_map(|event| hooks.ignored_file(event)) {
+            let file = hooks.relative(&file).display();
+            eprintln!(
+                "hint: The '{file}' hook was ignored because it's not set as executable.\n\
+                 hint: You can disable this warning with `git config set advice.ignoredHook false`."
+            );
+        }
+    }
+    Ok(hooks)
+}
+
+/// Run the hooks of an event, if they are wanted.
+pub fn run_hooks(hooks: Option<&Hooks>, event: &str, input: HookInput) -> HookRun {
+    let run = hooks.map_or_else(HookRun::default, |hooks| hooks.run(event, input));
+    let problems = run.problems.iter();
+    problems.for_each(|problem| eprintln!("error: {problem}"));
+    run
+}
+
+/// Tell the hooks that the index was written. They cannot object.
+///
+/// * `skip_worktree`: whether files may have been marked as not being in the
+///   work tree, or no longer.
+pub fn index_changed(hooks: Option<&Hooks>, skip_worktree: bool) {
+    let flags = ["0", if skip_worktree { "1" } else { "0" }];
+    run_hooks(hooks, "post-index-change", HookInput::new(flags));
 }
 
 /// Fail in a sparse checkout, whose patterns are not ported.

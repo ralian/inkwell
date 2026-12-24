@@ -107,7 +107,7 @@ cache that was turned on by hand is gone.
 | `preload_index`, threaded reading | only make large indexes faster |
 | `repo_index_has_changes`, `overlay_tree_on_index` | `diff`, `revision` |
 | `prefetch_cache_entries` | the object store can fetch when asked |
-| The `post-index-change` hook | Running hooks. The library does not look for it; `ink` refuses to write the index if there is one |
+| The `post-index-change` hook | nothing. `write_locked` returns whether the index was written, and `ink` then runs the hook (`plan/hook.md`) |
 
 ## Where Rust differs from git
 

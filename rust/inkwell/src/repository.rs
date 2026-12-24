@@ -9,10 +9,12 @@
 use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use crate::convert::{Conversion, Purpose};
 use crate::filter::FilterRunner;
 use crate::hash::{HashAlgo, ObjectId};
+use crate::hook::Hooks;
 use crate::lockfile::LockRepository;
 use crate::odb::{FileStore, ObjectStore, ObjectType, OidPrefix, hash_object};
 use crate::read_cache::{
@@ -219,6 +221,17 @@ impl<O: ObjectStore, R: RefStore> Repository<O, R> {
         // The ref store reports what is wrong with a ref that has no end.
         let target = resolve_ref(&self.refs, &update.name).await;
         target.is_ok_and(|target| is_branch(&target.name))
+    }
+}
+
+impl<O> Repository<O> {
+    /// The same repository, running the `reference-transaction` hook when refs
+    /// are updated. It can refuse updates. Other hooks are up to the caller.
+    ///
+    /// * `hooks`: the hooks of the repository.
+    pub fn with_hooks(self, hooks: Arc<Hooks>) -> Self {
+        let refs = self.refs.with_hooks(hooks);
+        Self { refs, ..self }
     }
 }
 
