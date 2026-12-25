@@ -1,6 +1,9 @@
 //! A repository to run `ink` and `git` in.
 #![allow(dead_code)] // Not every test uses everything.
 
+#[cfg(unix)]
+pub mod terminal;
+
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
@@ -49,7 +52,23 @@ impl Repo {
 
     /// [`Self::run`] in a directory of the repository.
     pub fn run_in(&self, dir: &str, program: &str, args: &[&str], stdin: &[u8]) -> Output {
-        let mut child = Command::new(program)
+        let mut child = self
+            .command(dir, program, args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // The program may exit without reading its input.
+        let _ = child.stdin.take().unwrap().write_all(stdin);
+        child.wait_with_output().unwrap()
+    }
+
+    /// A program to run in a directory of the repository, without the user's
+    /// settings.
+    pub fn command(&self, dir: &str, program: &str, args: &[&str]) -> Command {
+        let mut command = Command::new(program);
+        command
             .args(args)
             .current_dir(self.path(dir))
             .env_clear()
@@ -61,15 +80,8 @@ impl Repo {
             .env("GIT_AUTHOR_DATE", "2005-04-07T22:13:13 -0330")
             .env("GIT_COMMITTER_NAME", "C O Mitter")
             .env("GIT_COMMITTER_EMAIL", "committer@example.com")
-            .env("GIT_COMMITTER_DATE", "@1700000000 +0100")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        // The program may exit without reading its input.
-        let _ = child.stdin.take().unwrap().write_all(stdin);
-        child.wait_with_output().unwrap()
+            .env("GIT_COMMITTER_DATE", "@1700000000 +0100");
+        command
     }
 
     pub fn git(&self, args: &[&str]) -> String {

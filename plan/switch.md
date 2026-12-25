@@ -29,6 +29,9 @@ match change.apply(&repo, &mut index).await {
 
 `ink switch` has `-c`, `-C`, `-d`, `--orphan`, `--discard-changes`, `-f`,
 `--guess`, `--no-guess`, `-t`, `--no-track`, `--ignore-other-worktrees` and `-q`.
+`-i`, which git does not have, shows a list of the local branches
+(`plan/terminal.md`). It is the default in a terminal if there is no branch, and
+no `-c`, `-C`, `--orphan`, `-t` or `-d`; git fails then, as `ink` does elsewhere.
 `-` is the branch before. It follows `checkout.guess`, `checkout.defaultRemote`,
 `branch.autoSetupMerge`, `branch.autoSetupRebase` and the `advice` settings.
 

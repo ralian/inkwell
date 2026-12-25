@@ -3,7 +3,6 @@
 use std::error::Error;
 use std::ffi::OsString;
 use std::io::{self, Write, stdout};
-use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -30,10 +29,13 @@ use inkwell::refs::{
     Change, Expected, FileRefStore, RefLog, RefStore, RefUpdate, RefValue, resolve_ref,
 };
 use inkwell::repository::Repository;
-use inkwell::setup::{Discovered, SetupEnv};
+use inkwell::setup::Discovered;
 
-use crate::common::{index_changed, open_hooks, refuse_sparse_checkout, run_hooks, tree_of};
-use crate::{Abort, Outcome};
+use crate::color::report;
+use crate::common::{
+    discover, index_changed, open_hooks, refuse_sparse_checkout, run_hooks, tree_of,
+};
+use crate::{Abort, Outcome, prompt};
 
 const BRANCHES: &[u8] = b"refs/heads/";
 /// The events that switching has.
@@ -57,6 +59,14 @@ pub struct Args {
     /// starts
     #[arg(value_name = "BRANCH")]
     branch: Option<OsString>,
+    /// Choose the branch from a list. This is the default in a terminal, if
+    /// nothing says what to change to
+    #[arg(
+        short,
+        long,
+        conflicts_with_all = ["branch", "create", "force_create", "orphan", "track"]
+    )]
+    interactive: bool,
     /// Make a new branch and change to it
     #[arg(short, long, value_name = "NEW-BRANCH")]
     create: Option<OsString>,
@@ -139,8 +149,7 @@ struct Switch<'a> {
 
 /// Change to a branch.
 pub fn run(args: &Args) -> Outcome {
-    let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
-    let found = Discovered::find(Path::new("."), &env)?;
+    let (env, found) = discover()?;
     let mut repo = found.open()?;
     refuse_sparse_checkout(&found)?;
     let hooks = (!args.no_hooks).then(|| open_hooks(&found, &env, &EVENTS));
@@ -172,7 +181,7 @@ fn warn(names: &mut RepoNames) {
     let mut warnings: Vec<_> = warnings.map(|warning| warning.to_string()).collect();
     warnings.dedup();
     for warning in warnings {
-        eprintln!("warning: {warning}");
+        report!("warning: {warning}");
     }
 }
 
@@ -198,6 +207,15 @@ impl Switch<'_> {
         let mut start = args.branch.as_ref().map(bytes);
         if start.as_deref() == Some(b"-") {
             start = Some(b"@{-1}".to_vec());
+        }
+        // Scripts get the same error as from git.
+        let names_nothing = start.is_none() && new_name.is_none() && !args.detach;
+        if args.interactive || names_nothing && prompt::has_terminal() {
+            start = self.pick_branch()?;
+            if start.is_none() {
+                eprintln!("There is no other branch.");
+                return Ok(ExitCode::SUCCESS);
+            }
         }
         let mut target = None;
         if let Some(start) = start {
@@ -241,6 +259,20 @@ impl Switch<'_> {
             return Ok(ExitCode::SUCCESS);
         }
         self.switch(names, excludes, &old, target, new)
+    }
+
+    /// Let the user choose a branch. `None` if there is only the current one.
+    fn pick_branch(&self) -> Fallible<Option<Vec<u8>>> {
+        prompt::check_terminal()?;
+        let current = self.read_head()?.branch;
+        let refs = self.repo.list_refs(BRANCHES)?.refs.into_iter();
+        let others = refs.filter(|found| Some(&found.name) != current.as_ref());
+        let names = others.map(|found| found.name[BRANCHES.len()..].to_vec());
+        let options: Vec<_> = names.map(|name| (text(&name), name)).collect();
+        if options.is_empty() {
+            return Ok(None);
+        }
+        prompt::pick_one("Switch to a branch", options).map(Some)
     }
 
     /// `--track` without a name: `origin/topic` makes `topic`.
@@ -434,7 +466,7 @@ impl Switch<'_> {
             .into());
         }
         if is_bisecting(git_dir)? {
-            eprintln!("warning: you are switching branch while bisecting");
+            report!("warning: you are switching branch while bisecting");
         }
         Ok(())
     }
@@ -566,7 +598,7 @@ impl Switch<'_> {
                     return Err(Abort(message).into());
                 }
                 // Git names only one path, but exits like this.
-                eprintln!("{message}");
+                report!("{message}");
                 return Ok(None);
             }
             result => result?,
@@ -575,12 +607,12 @@ impl Switch<'_> {
             let (path, reason) = (text(&problem.path), &problem.reason);
             match problem.kind {
                 ProblemKind::NotWritten => {
-                    eprintln!("error: unable to create file {path}: {reason}");
+                    report!("error: unable to create file {path}: {reason}");
                 }
                 ProblemKind::NotRemoved => {
-                    eprintln!("warning: unable to remove '{path}': {reason}")
+                    report!("warning: unable to remove '{path}': {reason}")
                 }
-                ProblemKind::NotFiltered => eprintln!("error: {path}: {reason}"),
+                ProblemKind::NotFiltered => report!("error: {path}: {reason}"),
             }
         }
         if !index.cache_tree_fully_valid(repo)? {
@@ -668,7 +700,7 @@ impl Switch<'_> {
             .is_some_and(|found| found.is_itself(&new.name))
         {
             let name = text(&new.name);
-            eprintln!("warning: not setting branch '{name}' as its own upstream");
+            report!("warning: not setting branch '{name}' as its own upstream");
             return Ok(None);
         }
         Ok(found)
@@ -854,7 +886,7 @@ impl Switch<'_> {
         } else {
             ("s", "them")
         };
-        eprintln!(
+        report!(
             "Warning: you are leaving {} commit{s} behind, not connected to\n\
              any of your branches:\n\n{lines}",
             lost.len()
@@ -941,11 +973,11 @@ impl Switch<'_> {
     /// * `name`: the setting below `advice`, as git writes it.
     fn hint(&self, name: &str, hint: &str) {
         for line in hint.lines() {
-            eprintln!("{}", format!("hint: {line}").trim_end());
+            report!("{}", format!("hint: {line}").trim_end());
         }
         let key = format!("advice.{}", name.to_ascii_lowercase());
         if self.config().value(&key).is_none() {
-            eprintln!("hint: Disable this message with \"git config set advice.{name} false\"");
+            report!("hint: Disable this message with \"git config set advice.{name} false\"");
         }
     }
 

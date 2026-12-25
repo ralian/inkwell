@@ -1,8 +1,10 @@
 //! `ink`, the command-line tool for inkwell.
 
+mod color;
 mod commit;
 mod common;
 mod editor;
+mod prompt;
 mod stage;
 mod switch;
 mod unstage;
@@ -12,6 +14,8 @@ use std::fmt;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+
+use color::report;
 
 /// What a command gives back: its exit status, or why it failed.
 type Outcome = Result<ExitCode, Box<dyn Error>>;
@@ -40,6 +44,9 @@ impl Error for Abort {}
     help_template = "{name} {version}\n{about-with-newline}\n{usage-heading} {usage}\n\n{all-args}"
 )]
 struct Cli {
+    /// When to print messages in color
+    #[arg(long, global = true, value_enum, value_name = "WHEN", default_value_t)]
+    color: color::When,
     #[command(subcommand)]
     command: Command,
 }
@@ -53,7 +60,9 @@ enum Command {
 }
 
 fn main() -> ExitCode {
-    let outcome = match Cli::parse().command {
+    let cli = Cli::parse();
+    color::set_option(cli.color);
+    let outcome = match cli.command {
         Command::Stage(args) => stage::run(&args),
         Command::Unstage(args) => unstage::run(&args),
         Command::Commit(args) => commit::run(&args),
@@ -63,11 +72,11 @@ fn main() -> ExitCode {
         if error.is::<Abort>() {
             let reason = error.to_string();
             if !reason.is_empty() {
-                eprintln!("{reason}");
+                report!("{reason}");
             }
             return ExitCode::FAILURE;
         }
-        eprintln!("fatal: {error}");
+        report!("fatal: {error}");
         ExitCode::from(128)
     })
 }

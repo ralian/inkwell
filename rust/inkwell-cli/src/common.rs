@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::ffi::OsString;
+use std::path::Path;
 
 use inkwell::commit_reach::read_commit;
 use inkwell::hash::ObjectId;
@@ -9,6 +10,17 @@ use inkwell::hook::{HookInput, HookRun, Hooks};
 use inkwell::pathspec::{GlobalMagic, Pathspec};
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
+
+use crate::color::{self, report};
+
+/// Find the repository of the current directory. Its `color.ui` counts from
+/// now on.
+pub fn discover() -> Result<(SetupEnv, Discovered), Box<dyn Error>> {
+    let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
+    let found = Discovered::find(Path::new("."), &env)?;
+    color::set_config(&found.config)?;
+    Ok((env, found))
+}
 
 /// The hooks of a repository, with a hint about files that are not executable.
 ///
@@ -22,7 +34,7 @@ pub fn open_hooks(
     if found.config.bool("advice.ignoredhook")?.unwrap_or(true) {
         for file in events.iter().filter_map(|event| hooks.ignored_file(event)) {
             let file = hooks.relative(&file).display();
-            eprintln!(
+            report!(
                 "hint: The '{file}' hook was ignored because it's not set as executable.\n\
                  hint: You can disable this warning with `git config set advice.ignoredHook false`."
             );
@@ -35,7 +47,7 @@ pub fn open_hooks(
 pub fn run_hooks(hooks: Option<&Hooks>, event: &str, input: HookInput) -> HookRun {
     let run = hooks.map_or_else(HookRun::default, |hooks| hooks.run(event, input));
     let problems = run.problems.iter();
-    problems.for_each(|problem| eprintln!("error: {problem}"));
+    problems.for_each(|problem| report!("error: {problem}"));
     run
 }
 
@@ -60,7 +72,7 @@ pub fn refuse_sparse_checkout(found: &Discovered) -> Result<(), Box<dyn Error>> 
 /// Read the pathspecs of the command line.
 pub fn parse_pathspec(
     specs: &[OsString],
-    repo_worktree: &std::path::Path,
+    repo_worktree: &Path,
     found: &Discovered,
 ) -> Result<Pathspec, Box<dyn Error>> {
     let specs: Vec<_> = specs.iter().map(|spec| spec.as_encoded_bytes()).collect();

@@ -9,6 +9,8 @@ use std::process::{Command, ExitStatus};
 
 use inkwell::config::Config;
 
+use crate::color::message;
+
 /// `launch_editor`: open a file in the user's editor and wait until it is
 /// closed.
 ///
@@ -31,7 +33,8 @@ pub fn edit(
         config.bool("advice.waitingforeditor")?.unwrap_or(true) && stderr().is_terminal();
     if show_hint {
         let end = if terminal_is_dumb { '\n' } else { ' ' };
-        eprint!("hint: Waiting for your editor to close the file...{end}");
+        let hint = message("hint: Waiting for your editor to close the file...");
+        eprint!("{hint}{end}");
     }
     let mut command = shell(&editor);
     command.arg(file).current_dir(worktree);

@@ -10,7 +10,11 @@ name = "ink"
 path = "src/main.rs"
 
 [dependencies]
+anstyle = "1"
+anstyle-query = "1.1"
 clap = { version = "4.6", features = ["derive"] }
+console = "0.16"
+demand = "2"
 inkwell-vcs = { path = "../inkwell" }
 
 [target."cfg(unix)".dependencies]

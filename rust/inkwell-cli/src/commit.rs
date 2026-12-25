@@ -26,7 +26,8 @@ use inkwell::refs::{RefStore, resolve_ref};
 use inkwell::repository::Repository;
 use inkwell::setup::{Discovered, SetupEnv};
 
-use crate::common::{index_changed, open_hooks, run_hooks, tree_of};
+use crate::color::{GREEN, Stream, YELLOW, paint, report};
+use crate::common::{discover, index_changed, open_hooks, run_hooks, tree_of};
 use crate::{Abort, Outcome, editor};
 
 /// Record what is staged as a new commit.
@@ -96,8 +97,7 @@ impl Args {
 
 /// Make a commit.
 pub fn run(args: &Args) -> Outcome {
-    let env = SetupEnv::from_vars(|name| std::env::var_os(name))?;
-    let found = Discovered::find(Path::new("."), &env)?;
+    let (env, found) = discover()?;
     let mut repo = found.open()?;
     let head = resolve_ref(repo.refs(), b"HEAD")?.oid;
     let replaced = if args.amend {
@@ -169,7 +169,7 @@ pub fn run(args: &Args) -> Outcome {
     let action = std::env::var_os("GIT_REFLOG_ACTION").unwrap_or_else(|| default.into());
     let committed = commit.write_to_head(&repo, head, action.as_encoded_bytes())?;
     if committed.reencoded {
-        eprintln!(
+        report!(
             "warning: the commit message was not valid UTF-8 and was taken for Latin-1.\n\
              Set i18n.commitEncoding to the encoding your project uses."
         );
@@ -606,7 +606,9 @@ fn summary(
 ) -> Vec<u8> {
     let branch = found.branch.as_deref().unwrap_or(b"detached HEAD");
     let root = if is_first { " (root-commit)" } else { "" };
-    let mut text = [b"[", branch, root.as_bytes(), b" ", id.as_bytes(), b"] "].concat();
+    let branch = paint(Stream::Stdout, GREEN, branch);
+    let id = paint(Stream::Stdout, YELLOW, id.as_bytes());
+    let mut text = [b"[", &branch[..], root.as_bytes(), b" ", &id, b"] "].concat();
     text.extend(subject(message));
     text.push(b'\n');
     if commit.author.person() != commit.committer.person() {

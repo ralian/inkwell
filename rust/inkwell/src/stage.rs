@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 
 use crate::attr::AttrFiles;
+use crate::checkout::{LocalChange, LocalStatus};
 use crate::config::is_missing;
 use crate::convert::unsupported;
 use crate::hash::ObjectId;
@@ -22,7 +23,7 @@ use crate::read_cache::{
 };
 use crate::refs::RefStore;
 use crate::repository::Repository;
-use crate::statinfo::Stat;
+use crate::statinfo::{S_IFMT, Stat};
 use crate::tempfile::fs;
 
 /// A tracked file that differs from the index.
@@ -186,6 +187,63 @@ pub async fn reset_to_tree<O: ObjectStore, R: RefStore>(
         index.add_entry(entry, options, &repo.index_config().paths)?;
     }
     Ok(())
+}
+
+/// What [`reset_to_tree`] would change: the files that differ between the index
+/// and a tree, in the order of their paths.
+///
+/// * `repo`: the repository.
+/// * `index`: its index.
+/// * `tree`: the tree, or `None` for an empty one.
+/// * `pathspec`: which files to look at.
+///
+/// Unmerged files and those with [`CE_INTENT_TO_ADD`] always differ. Fails with
+/// [`io::ErrorKind::Unsupported`] for a sparse index.
+#[maybe_async::maybe_async]
+pub async fn staged_changes<O: ObjectStore, R: RefStore>(
+    repo: &Repository<O, R>,
+    index: &IndexState,
+    tree: Option<&ObjectId>,
+    pathspec: &Pathspec,
+) -> io::Result<Vec<LocalChange>> {
+    if index.is_sparse() {
+        return Err(unsupported("a sparse index is not supported"));
+    }
+    let old = match tree {
+        Some(tree) => tree_entries(repo, tree, pathspec).await?,
+        None => BTreeMap::new(),
+    };
+    let mut files = AttrFiles::new(repo, index);
+    let mut seen = Seen::default();
+    let mut changes = BTreeMap::new();
+    for entry in index.entries() {
+        let kind = pathspec.matches_entry(entry, &mut files, &mut seen).await?;
+        if kind.is_none() {
+            continue;
+        }
+        let status = match old.get(&entry.name) {
+            None => LocalStatus::Added,
+            Some(old) if old.mode & S_IFMT != entry.mode & S_IFMT => LocalStatus::TypeChanged,
+            Some(old) => {
+                let is_same = (old.mode, old.oid) == (entry.mode, entry.oid);
+                if is_same && entry.stage() == 0 && !entry.has(CE_INTENT_TO_ADD) {
+                    continue;
+                }
+                LocalStatus::Modified
+            }
+        };
+        changes.insert(entry.name.clone(), status);
+    }
+    for (name, entry) in &old {
+        let kind = pathspec.matches_entry(entry, &mut files, &mut seen).await?;
+        if kind.is_some() && index.name_is_other(name) {
+            changes.insert(name.clone(), LocalStatus::Deleted);
+        }
+    }
+    let changes = changes.into_iter();
+    Ok(changes
+        .map(|(path, status)| LocalChange { path, status })
+        .collect())
 }
 
 /// The files of a tree and the trees in it, as entries of an index. Trees in

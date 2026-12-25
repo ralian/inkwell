@@ -107,7 +107,8 @@ command gets.
 - Terminal helpers are out of scope and excluded: `pager`, `editor`,
   `prompt`, `color`, `column`, `progress`, `help`, `advice`, `gettext`,
   `alias`, `parse-options`, `parse-options-cb`, and `levenshtein`. `ink` has a
-  small `editor` of its own (`plan/commit.md`) and parses options with `clap`.
+  small `editor` (`plan/commit.md`), `color` and `prompt` (`plan/terminal.md`)
+  of its own, and parses options with `clap`.
 - The git command-line interface is out of scope and excluded: `builtin/`
   (one file per `git <command>`) and the programs with their own `main()`
   (`git.c`, `common-main.c`, `daemon.c`, `http-backend.c`, `http-fetch.c`,

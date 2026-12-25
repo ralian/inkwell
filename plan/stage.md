@@ -21,10 +21,13 @@ reset_to_tree(&repo, &mut index, Some(&tree), &pathspec, &mut seen).await?;
 | `fill_directory`, `prune_directory` | `dir::find_untracked` (`plan/dir.md`) |
 | `die_path_inside_submodule` | `Pathspec::check_submodules`, `IndexState::submodule_of` |
 | the check that every pathspec matches something | `Pathspec::missing` |
+| the list of `ink unstage -i`, which git does not have | `stage::staged_changes` |
 | `cmd_add`, `cmd_reset` | private, in `inkwell-cli` |
 
 `ink stage` has `-A`, `-u`, `-f`, `-N`, `-n`, `-v` and `--ignore-errors`, and
-follows `add.ignoreErrors`. `ink unstage` has `-q`.
+follows `add.ignoreErrors`. `ink unstage` has `-q`. Both have `-i`, to choose files
+from a list (`plan/terminal.md`). It takes whole files, and is not the menu of
+`git add -i`.
 
 Both commands have the same steps:
 
