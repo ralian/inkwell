@@ -1,0 +1,5 @@
+body { background: #0c0c0c; color: #cccccc; margin: 24px; }
+h1, h2 { font-family: sans-serif; color: #ffffff; }
+pre { font-size: 22px; line-height: 1.05; background: #111; padding: 16px; }
+.cascadia { font-family: "Cascadia Mono", "Cascadia Code", monospace; }
+.consolas { font-family: Consolas, monospace; }
